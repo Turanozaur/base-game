@@ -145,16 +145,15 @@ export class JumperVisual {
     this.handPcMesh.visible = false;
     this.rightElbow.add(this.handPcMesh);
 
-    // BASE Stashbag (carried in right hand after packing canopy post-landing)
+    // BASE Stashbag worn on the back after packing canopy (black with vertical yellow stripe, larger than rig)
     this.stashBagMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.16, 0.42, 10),
-      new THREE.MeshStandardMaterial({ color: 0x16386b, roughness: 0.78 })
+      new THREE.BoxGeometry(0.42, 0.62, 0.24),
+      rigBlackMat
     );
-    this.stashBagMesh.position.set(0.02, -0.36, -0.04);
-    this.stashBagMesh.rotation.x = Math.PI * 0.45;
+    this.stashBagMesh.position.set(0, 1.15, 0.21);
     this.stashBagMesh.castShadow = true;
     this.stashBagMesh.visible = false;
-    this.rightElbow.add(this.stashBagMesh);
+    this.bodyPivot.add(this.stashBagMesh);
 
     this.root.add(this.bodyPivot);
     scene.add(this.root);
@@ -296,7 +295,7 @@ export class JumperVisual {
         this.leftLeg.rotation.set(walkSwing, 0, 0);
         this.rightLeg.rotation.set(-walkSwing, 0, 0);
         this.leftArm.rotation.set(-walkSwing * 0.7, 0, -0.08);
-        this.rightArm.rotation.set(walkSwing * 0.35, 0, 0.12);
+        this.rightArm.rotation.set(walkSwing * 0.7, 0, 0.08);
       }
     }
 
