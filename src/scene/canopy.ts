@@ -235,24 +235,25 @@ export class CanopyVisual {
     const spanOffsets = [-3, -2, -1, -0.3, 0.3, 1, 2, 3];
     for (let i = 0; i < 8; i++) {
       const riser = i < 4 ? leftRiser : rightRiser;
-      const localX = spanOffsets[i] * CELL_WIDTH * 0.92;
-      const localY = -Math.abs(spanOffsets[i]) * Math.abs(spanOffsets[i]) * 0.07 - CELL_HEIGHT * 0.35;
+      const idx = spanOffsets[i];
+      const localX = idx * CELL_WIDTH * 0.96;
+      const localY = -Math.abs(idx) * Math.abs(idx) * 0.095 - CELL_HEIGHT * 0.44;
 
-      const frontAttach = new THREE.Vector3(localX, localY, -CHORD * 0.34);
+      const frontAttach = new THREE.Vector3(localX, localY, -CHORD * 0.32);
       this.canopyGroup.localToWorld(frontAttach);
       setLine(riser, frontAttach);
 
-      const rearAttach = new THREE.Vector3(localX, localY, CHORD * 0.34);
+      const rearAttach = new THREE.Vector3(localX, localY, CHORD * 0.32);
       this.canopyGroup.localToWorld(rearAttach);
       setLine(riser, rearAttach);
     }
 
-    const leftTail = new THREE.Vector3(-2.5, -0.32, CHORD * 0.44);
+    const leftTail = new THREE.Vector3(-2.6, -0.855 - CELL_HEIGHT * 0.35, CHORD * 0.44);
     this.canopyGroup.localToWorld(leftTail);
     const leftHand = leftRiser.clone().add(new THREE.Vector3(0, -snapshot.leftToggleDeflection * 0.35, 0));
     setLine(leftHand, leftTail);
 
-    const rightTail = new THREE.Vector3(2.5, -0.32, CHORD * 0.44);
+    const rightTail = new THREE.Vector3(2.6, -0.855 - CELL_HEIGHT * 0.35, CHORD * 0.44);
     this.canopyGroup.localToWorld(rightTail);
     const rightHand = rightRiser.clone().add(new THREE.Vector3(0, -snapshot.rightToggleDeflection * 0.35, 0));
     setLine(rightHand, rightTail);

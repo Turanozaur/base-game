@@ -225,11 +225,11 @@ export class JumperVisual {
     this.deployedPcGroup.visible = false;
     scene.add(this.deployedPcGroup);
 
-    // 2.7m Flat nylon webbing bridle (wider, lighter off-white strap)
-    const bridleGeo = new THREE.BoxGeometry(0.036, 0.008, 1);
+    // 2.7m Flat nylon webbing bridle (~2cm wide, muted yellow)
+    const bridleGeo = new THREE.BoxGeometry(0.02, 0.006, 1);
     this.bridleRibbon = new THREE.Mesh(
       bridleGeo,
-      new THREE.MeshStandardMaterial({ color: 0xf2ebd9, roughness: 0.75 })
+      new THREE.MeshStandardMaterial({ color: 0xd4b234, roughness: 0.75 })
     );
     this.bridleRibbon.frustumCulled = false;
     this.bridleRibbon.visible = false;
