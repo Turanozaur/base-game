@@ -26,7 +26,7 @@ export type LandingOutcome = 'NONE' | 'CLEAN' | 'PLF' | 'CRASH';
 export interface RigConfig {
   deploymentMethod: DeploymentMethod;
   sliderConfig: SliderConfig;
-  pcSizeInches: 46;
+  pcSizeInches: 42;
   bridleLengthM: 2.7;
 }
 

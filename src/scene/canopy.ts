@@ -13,15 +13,10 @@ function createAirfoilCellGeometry(): THREE.BufferGeometry {
   const halfC = CHORD * 0.5;
   const h = CELL_HEIGHT;
 
-  // Cross-section in (z, y) plane: leading edge at x = -halfC, trailing edge at x = +halfC
   shape.moveTo(-halfC * 0.92, -h * 0.42);
-  // Lower skin (slightly cambered)
   shape.quadraticCurveTo(0, -h * 0.36, halfC, -h * 0.04);
-  // Trailing edge
   shape.lineTo(halfC, h * 0.04);
-  // Upper cambered airfoil skin
   shape.bezierCurveTo(halfC * 0.3, h * 0.62, -halfC * 0.45, h * 0.72, -halfC, h * 0.18);
-  // Open nose / leading-edge lip
   shape.quadraticCurveTo(-halfC * 1.04, -h * 0.12, -halfC * 0.92, -h * 0.42);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
@@ -33,7 +28,6 @@ function createAirfoilCellGeometry(): THREE.BufferGeometry {
     curveSegments: 10,
   });
 
-  // ExtrudeGeometry extrudes along +Z; rotate so chord is along Z (-halfC..+halfC) and span is along X
   geo.rotateY(-Math.PI / 2);
   geo.translate(CELL_WIDTH * 0.48, 0, 0);
   geo.computeVertexNormals();
@@ -44,13 +38,18 @@ export class CanopyVisual {
   public readonly root = new THREE.Group();
   public readonly canopyGroup = new THREE.Group();
   private readonly cellMeshes: THREE.Mesh[] = [];
-  private readonly lineSegments: THREE.LineSegments;
-  private readonly linePositions: Float32Array;
+
+  // 4 risers + 16 main black lines + 32 cascaded black upper lines = 52 black segments
+  private readonly blackLineSegments: THREE.LineSegments;
+  private readonly blackLinePositions = new Float32Array(52 * 2 * 3);
+
+  // 2 main red brake lines + 6 cascaded red upper brake lines = 8 red segments
+  private readonly redLineSegments: THREE.LineSegments;
+  private readonly redLinePositions = new Float32Array(8 * 2 * 3);
+
   private readonly sliderMesh: THREE.Mesh;
   private readonly leftToggleMesh: THREE.Mesh;
   private readonly rightToggleMesh: THREE.Mesh;
-
-  private readonly lineCount = 18;
 
   constructor(scene: THREE.Scene) {
     const blackTex = createCanopyRipstopTexture('#191b20', '#3d414d');
@@ -101,16 +100,25 @@ export class CanopyVisual {
 
     this.root.add(this.canopyGroup);
 
-    // Dynamic suspension lines
-    this.linePositions = new Float32Array(this.lineCount * 2 * 3);
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', new THREE.BufferAttribute(this.linePositions, 3));
-    this.lineSegments = new THREE.LineSegments(
-      lineGeo,
-      new THREE.LineBasicMaterial({ color: 0x92949c, transparent: true, opacity: 0.85 })
+    // Black risers + cascaded suspension lines
+    const blackGeo = new THREE.BufferGeometry();
+    blackGeo.setAttribute('position', new THREE.BufferAttribute(this.blackLinePositions, 3));
+    this.blackLineSegments = new THREE.LineSegments(
+      blackGeo,
+      new THREE.LineBasicMaterial({ color: 0x111216 })
     );
-    this.lineSegments.frustumCulled = false;
-    this.root.add(this.lineSegments);
+    this.blackLineSegments.frustumCulled = false;
+    this.root.add(this.blackLineSegments);
+
+    // Red steering / brake lines to trailing edge
+    const redGeo = new THREE.BufferGeometry();
+    redGeo.setAttribute('position', new THREE.BufferAttribute(this.redLinePositions, 3));
+    this.redLineSegments = new THREE.LineSegments(
+      redGeo,
+      new THREE.LineBasicMaterial({ color: 0xd62828 })
+    );
+    this.redLineSegments.frustumCulled = false;
+    this.root.add(this.redLineSegments);
 
     // Slider mesh (visible in slider-up mode)
     this.sliderMesh = new THREE.Mesh(
@@ -175,22 +183,15 @@ export class CanopyVisual {
       spanScale = choke;
       chordScale = 0.4 + 0.6 * snapshot.inflationProgress;
       heightScale = 0.35 + 0.65 * snapshot.inflationProgress;
-    } else if (snapshot.deployState === 'OPEN' && snapshot.stallWarning) {
-      // Visual canopy buckle / fold inward during stall
-      spanScale = 0.78;
-      chordScale = 0.85;
-      heightScale = 0.75;
     } else if (snapshot.deployState === 'COLLAPSED') {
       const c = snapshot.collapseProgress;
       if (snapshot.position.y >= 0.8) {
-        // Hung up on the antenna: canopy drapes/hangs vertically bunched up on the mast
         spanScale = lerp(1, 0.42, c);
         chordScale = lerp(1, 0.55, c);
         heightScale = lerp(1, 0.72, c);
         this.canopyGroup.rotation.x = snapshot.canopyPitchRad * (1 - c) + c * (Math.PI * 0.44);
         this.canopyGroup.rotation.z = snapshot.canopyRollRad * (1 - c) + c * 0.18;
       } else {
-        // On ground: deflates & collapses flat like fabric
         spanScale = 1 - c * 0.28;
         chordScale = 1 - c * 0.18;
         heightScale = Math.max(0.08, 1 - c * 0.92);
@@ -212,53 +213,107 @@ export class CanopyVisual {
       }
     }
 
-    const riserY = snapshot.deployState === 'COLLAPSED' ? 0.25 : 1.55;
-    const leftRiser = new THREE.Vector3(-0.22, riserY, 0)
-      .applyAxisAngle(new THREE.Vector3(0, 1, 0), snapshot.headingRad)
-      .add(jumperPos);
-    const rightRiser = new THREE.Vector3(0.22, riserY, 0)
-      .applyAxisAngle(new THREE.Vector3(0, 1, 0), snapshot.headingRad)
-      .add(jumperPos);
+    // 4 Risers (Left Front, Left Rear, Right Front, Right Rear) from jumper shoulders
+    const shoulderY = snapshot.deployState === 'COLLAPSED' ? 0.25 : 1.38;
+    const riserTopY = shoulderY + (snapshot.deployState === 'COLLAPSED' ? 0.2 : 0.52);
 
-    let lineIdx = 0;
-    const setLine = (a: THREE.Vector3, b: THREE.Vector3) => {
-      const base = lineIdx * 6;
-      this.linePositions[base] = a.x;
-      this.linePositions[base + 1] = a.y;
-      this.linePositions[base + 2] = a.z;
-      this.linePositions[base + 3] = b.x;
-      this.linePositions[base + 4] = b.y;
-      this.linePositions[base + 5] = b.z;
-      lineIdx++;
+    const toWorld = (lx: number, ly: number, lz: number) =>
+      new THREE.Vector3(lx, ly, lz)
+        .applyAxisAngle(new THREE.Vector3(0, 1, 0), snapshot.headingRad)
+        .add(jumperPos);
+
+    const lFrontBase = toWorld(-0.18, shoulderY, -0.05);
+    const lRearBase = toWorld(-0.18, shoulderY, 0.06);
+    const rFrontBase = toWorld(0.18, shoulderY, -0.05);
+    const rRearBase = toWorld(0.18, shoulderY, 0.06);
+
+    const lFrontTop = toWorld(-0.22, riserTopY, -0.09);
+    const lRearTop = toWorld(-0.22, riserTopY, 0.09);
+    const rFrontTop = toWorld(0.22, riserTopY, -0.09);
+    const rRearTop = toWorld(0.22, riserTopY, 0.09);
+
+    let bIdx = 0;
+    const addBlackLine = (a: THREE.Vector3, b: THREE.Vector3) => {
+      const base = bIdx * 6;
+      this.blackLinePositions[base] = a.x;
+      this.blackLinePositions[base + 1] = a.y;
+      this.blackLinePositions[base + 2] = a.z;
+      this.blackLinePositions[base + 3] = b.x;
+      this.blackLinePositions[base + 4] = b.y;
+      this.blackLinePositions[base + 5] = b.z;
+      bIdx++;
     };
 
-    const spanOffsets = [-3, -2, -1, -0.3, 0.3, 1, 2, 3];
+    // 4 Risers
+    addBlackLine(lFrontBase, lFrontTop);
+    addBlackLine(lRearBase, lRearTop);
+    addBlackLine(rFrontBase, rFrontTop);
+    addBlackLine(rRearBase, rRearTop);
+
+    // 4 main lines per riser -> cascade ~1.5m below canopy -> split into 2 upper lines (A/B or C/D)
+    const spanOffsets = [-3.0, -2.0, -1.0, -0.35, 0.35, 1.0, 2.0, 3.0];
+    const getCanopyAttach = (spanIdx: number, chordZ: number) => {
+      const lx = spanIdx * CELL_WIDTH * 0.96;
+      const ly = -Math.abs(spanIdx) * Math.abs(spanIdx) * 0.095 - CELL_HEIGHT * 0.44;
+      const pt = new THREE.Vector3(lx, ly, chordZ);
+      this.canopyGroup.localToWorld(pt);
+      return pt;
+    };
+
     for (let i = 0; i < 8; i++) {
-      const riser = i < 4 ? leftRiser : rightRiser;
+      const isLeft = i < 4;
       const idx = spanOffsets[i];
-      const localX = idx * CELL_WIDTH * 0.96;
-      const localY = -Math.abs(idx) * Math.abs(idx) * 0.095 - CELL_HEIGHT * 0.44;
+      const frontRiser = isLeft ? lFrontTop : rFrontTop;
+      const rearRiser = isLeft ? lRearTop : rRearTop;
 
-      const frontAttach = new THREE.Vector3(localX, localY, -CHORD * 0.32);
-      this.canopyGroup.localToWorld(frontAttach);
-      setLine(riser, frontAttach);
+      // Front riser: A & B cascade (~1.5m below canopy)
+      const aPt = getCanopyAttach(idx, -CHORD * 0.36);
+      const bPt = getCanopyAttach(idx, -CHORD * 0.12);
+      const abMid = aPt.clone().lerp(bPt, 0.5);
+      const abCascade = abMid.clone().add(new THREE.Vector3(0, -1.45, 0));
+      addBlackLine(frontRiser, abCascade);
+      addBlackLine(abCascade, aPt);
+      addBlackLine(abCascade, bPt);
 
-      const rearAttach = new THREE.Vector3(localX, localY, CHORD * 0.32);
-      this.canopyGroup.localToWorld(rearAttach);
-      setLine(riser, rearAttach);
+      // Rear riser: C & D cascade (~1.5m below canopy)
+      const cPt = getCanopyAttach(idx, CHORD * 0.12);
+      const dPt = getCanopyAttach(idx, CHORD * 0.36);
+      const cdMid = cPt.clone().lerp(dPt, 0.5);
+      const cdCascade = cdMid.clone().add(new THREE.Vector3(0, -1.45, 0));
+      addBlackLine(rearRiser, cdCascade);
+      addBlackLine(cdCascade, cPt);
+      addBlackLine(cdCascade, dPt);
     }
 
-    const leftTail = new THREE.Vector3(-2.6, -0.855 - CELL_HEIGHT * 0.35, CHORD * 0.44);
-    this.canopyGroup.localToWorld(leftTail);
-    const leftHand = leftRiser.clone().add(new THREE.Vector3(0, -snapshot.leftToggleDeflection * 0.35, 0));
-    setLine(leftHand, leftTail);
+    this.blackLineSegments.geometry.attributes.position.needsUpdate = true;
 
-    const rightTail = new THREE.Vector3(2.6, -0.855 - CELL_HEIGHT * 0.35, CHORD * 0.44);
-    this.canopyGroup.localToWorld(rightTail);
-    const rightHand = rightRiser.clone().add(new THREE.Vector3(0, -snapshot.rightToggleDeflection * 0.35, 0));
-    setLine(rightHand, rightTail);
+    // Red steering / brake lines from hands/toggles -> cascade ~1.5m below trailing edge -> 3 upper brake lines per side
+    let rIdx = 0;
+    const addRedLine = (a: THREE.Vector3, b: THREE.Vector3) => {
+      const base = rIdx * 6;
+      this.redLinePositions[base] = a.x;
+      this.redLinePositions[base + 1] = a.y;
+      this.redLinePositions[base + 2] = a.z;
+      this.redLinePositions[base + 3] = b.x;
+      this.redLinePositions[base + 4] = b.y;
+      this.redLinePositions[base + 5] = b.z;
+      rIdx++;
+    };
 
-    this.lineSegments.geometry.attributes.position.needsUpdate = true;
+    const leftHand = lRearTop.clone().add(new THREE.Vector3(0, -snapshot.leftToggleDeflection * 0.38, 0.04));
+    const rightHand = rRearTop.clone().add(new THREE.Vector3(0, -snapshot.rightToggleDeflection * 0.38, 0.04));
+
+    const leftTailPts = [-3.0, -2.0, -1.0].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
+    const leftBrakeCascade = leftTailPts[1].clone().add(new THREE.Vector3(0, -1.5, 0));
+    addRedLine(leftHand, leftBrakeCascade);
+    for (const tp of leftTailPts) addRedLine(leftBrakeCascade, tp);
+
+    const rightTailPts = [1.0, 2.0, 3.0].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
+    const rightBrakeCascade = rightTailPts[1].clone().add(new THREE.Vector3(0, -1.5, 0));
+    addRedLine(rightHand, rightBrakeCascade);
+    for (const tp of rightTailPts) addRedLine(rightBrakeCascade, tp);
+
+    this.redLineSegments.geometry.attributes.position.needsUpdate = true;
 
     this.leftToggleMesh.position.copy(leftHand);
     this.rightToggleMesh.position.copy(rightHand);
@@ -268,7 +323,7 @@ export class CanopyVisual {
 
     this.sliderMesh.visible = showSlider && (snapshot.deployState === 'INFLATING' || snapshot.deployState === 'OPEN');
     if (this.sliderMesh.visible) {
-      const midRiser = leftRiser.clone().lerp(rightRiser, 0.5);
+      const midRiser = lFrontTop.clone().lerp(rRearTop, 0.5);
       const canopyCenter = canopyPos.clone().add(new THREE.Vector3(0, -0.45, 0));
       this.sliderMesh.position.lerpVectors(canopyCenter, midRiser, snapshot.sliderProgress * 0.88);
       this.sliderMesh.rotation.y = snapshot.canopyHeadingRad;

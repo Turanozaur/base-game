@@ -92,7 +92,7 @@ export class BaseJumpSimulation {
     this.rigConfig = {
       deploymentMethod: 'hand-held',
       sliderConfig: 'slider-off',
-      pcSizeInches: 46,
+      pcSizeInches: 42,
       bridleLengthM: 2.7,
       ...rigConfig,
     };
@@ -560,26 +560,30 @@ export class BaseJumpSimulation {
     const horizAir = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
     const totalAirspeed = length(airVel);
 
-    // Deep stall physics: holding heavy symmetrical brakes/flare for too long or at low airspeed stalls!
-    if (avgBrake > 0.74 && (horizAir < 6.8 || symBrake > 0.85)) {
-      this.stallLevel = clamp(this.stallLevel + dt * (horizAir < 5.5 ? 1.45 : 0.75), 0, 1);
+    // Deep stall physics: only triggers if holding deep brakes for sustained time at very low airspeed
+    if (avgBrake > 0.82 && horizAir < 5.2) {
+      this.stallLevel = clamp(this.stallLevel + dt * 0.85, 0, 1);
     } else {
-      this.stallLevel = clamp(this.stallLevel - dt * 0.9, 0, 1);
+      this.stallLevel = clamp(this.stallLevel - dt * 1.1, 0, 1);
     }
-    const isStalled = this.stallLevel > 0.48;
-    this.stallWarning = isStalled || (symBrake > 0.68 && horizAir < 6.6 && this.position.y > 2.5);
+    const isStalled = this.stallLevel > 0.62;
+    this.stallWarning = isStalled || (symBrake > 0.8 && horizAir < 5.4 && this.position.y > 3.0);
 
     const fwd = this.forwardXZ(this.canopyHeadingRad);
     const right = this.rightXZ(this.canopyHeadingRad);
     const bankMag = Math.abs(this.canopyRollRad);
 
-    // Equilibrium Angle-of-Attack aerodynamics:
+    // Equilibrium Angle-of-Attack aerodynamics tuned for ~2:1 BASE canopy glide (~10 m/s forward, ~5 m/s sink)
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
-    const effectiveAoA = clamp(glideAngleRad + symBrake * 0.25 - this.frontRiserDeflection * 0.22 - bankMag * 0.22, -0.35, 0.9);
+    const effectiveAoA = clamp(
+      glideAngleRad + symBrake * 0.25 - this.frontRiserDeflection * 0.28 - bankMag * 0.34,
+      -0.38,
+      0.9
+    );
 
-    const canopyArea = 21.5;
-    let cl = clamp(0.15 + effectiveAoA * 1.45, 0.05, 1.35);
-    let cd = 0.26 + avgBrake * 0.44 + this.frontRiserDeflection * 0.06 + bankMag * 0.24;
+    const canopyArea = 20.5;
+    let cl = clamp(0.14 + effectiveAoA * 1.28, 0.05, 1.3);
+    let cd = 0.27 + avgBrake * 0.44 + this.frontRiserDeflection * 0.04 + bankMag * 0.34;
 
     if (isStalled) {
       // Stalled canopy loses lift, stops flying forward, and drops hard!
@@ -612,9 +616,9 @@ export class BaseJumpSimulation {
     const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.55);
     const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
 
-    // Forward trim & turn-dive acceleration: turns and front risers dive faster!
-    const trimDrive = (1 - symBrake * 0.72 + this.frontRiserDeflection * 0.55 + bankMag * 0.45) * (isStalled ? 0.1 : 1.0);
-    const forwardThrust = scale(fwd, trimDrive * 335);
+    // Forward trim & turn/front-riser acceleration
+    const trimDrive = (1 - symBrake * 0.72 + this.frontRiserDeflection * 0.85 + bankMag * 0.52) * (isStalled ? 0.1 : 1.0);
+    const forwardThrust = scale(fwd, trimDrive * 360);
 
     // Lateral keel damping (canopy tracks where it's pointed relative to air)
     const sideAirSpeed = dot(airVel, right);
