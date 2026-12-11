@@ -186,23 +186,23 @@ export class JumperVisual {
     this.root.add(this.bodyPivot);
     scene.add(this.root);
 
-    // Deployed 46" Orange Pilot Chute (wide shallow mushroom/disc profile, not a tall cone)
+    // Deployed 46" Orange Pilot Chute (compact mushroom cap with gentle dome curvature)
     const brightPcMat = new THREE.MeshStandardMaterial({
       color: 0xff6d1f,
       roughness: 0.62,
       side: THREE.DoubleSide,
     });
     const pcCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.58, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.45),
+      new THREE.SphereGeometry(0.38, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.48),
       brightPcMat
     );
-    pcCap.scale.set(1, 0.32, 1); // ~1.16m wide, only ~0.18m tall!
+    pcCap.scale.set(1, 0.52, 1); // ~0.76m wide, ~0.20m gentle dome height
     pcCap.castShadow = true;
     this.deployedPcGroup.add(pcCap);
 
     // Shallow mesh base connecting PC rim to bridle attachment
     const pcSkirt = new THREE.Mesh(
-      new THREE.ConeGeometry(0.55, 0.22, 10, 1, true),
+      new THREE.ConeGeometry(0.36, 0.24, 10, 1, true),
       new THREE.MeshBasicMaterial({
         color: 0xd9dce2,
         wireframe: true,
@@ -211,16 +211,16 @@ export class JumperVisual {
       })
     );
     pcSkirt.rotation.x = Math.PI;
-    pcSkirt.position.y = -0.09;
+    pcSkirt.position.y = -0.1;
     this.deployedPcGroup.add(pcSkirt);
 
     // Black center apex vent on PC
     const pcApex = new THREE.Mesh(
-      new THREE.CircleGeometry(0.11, 10),
+      new THREE.CircleGeometry(0.08, 10),
       new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.DoubleSide })
     );
     pcApex.rotation.x = -Math.PI / 2;
-    pcApex.position.y = 0.188;
+    pcApex.position.y = 0.20;
     this.deployedPcGroup.add(pcApex);
 
     this.deployedPcGroup.visible = false;
@@ -395,8 +395,8 @@ export class JumperVisual {
         this.deployedPcGroup.scale.set(0.7, 0.25, 0.7);
         this.deployedPcGroup.rotation.set(0, 0, 0);
       } else if (snapshot.phase === 'CANOPY') {
-        // Trailing behind canopy: flatter, partially deflated disc in the wake
-        this.deployedPcGroup.scale.set(0.72, 0.65, 0.72);
+        // Trailing behind canopy: smaller, partially deflated mushroom in the wake
+        this.deployedPcGroup.scale.set(0.58, 0.72, 0.58);
         this.deployedPcGroup.lookAt(startPos);
         this.deployedPcGroup.rotateX(-Math.PI / 2);
       } else {
