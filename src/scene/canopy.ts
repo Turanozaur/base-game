@@ -39,11 +39,11 @@ export class CanopyVisual {
   public readonly canopyGroup = new THREE.Group();
   private readonly cellMeshes: THREE.Mesh[] = [];
 
-  // 4 risers + 16 main black lines + 32 cascaded black upper lines = 52 black segments
+  // 4 risers + 16 straight A/C lines + 16 cascaded B/D lines = 36 black segments
   private readonly blackLineSegments: THREE.LineSegments;
-  private readonly blackLinePositions = new Float32Array(52 * 2 * 3);
+  private readonly blackLinePositions = new Float32Array(36 * 2 * 3);
 
-  // 2 main red brake lines + 6 cascaded red upper brake lines = 8 red segments
+  // 2 straight main red brake lines + 6 cascaded red upper brake lines (4 per side) = 8 red segments
   private readonly redLineSegments: THREE.LineSegments;
   private readonly redLinePositions = new Float32Array(8 * 2 * 3);
 
@@ -266,28 +266,24 @@ export class CanopyVisual {
       const frontRiser = isLeft ? lFrontTop : rFrontTop;
       const rearRiser = isLeft ? lRearTop : rRearTop;
 
-      // Front riser: A & B cascade (~1.5m below canopy)
+      // Front riser: straight A-line from riser to A-tab; B-line branches off ~1.5m below canopy
       const aPt = getCanopyAttach(idx, -CHORD * 0.36);
       const bPt = getCanopyAttach(idx, -CHORD * 0.12);
-      const abMid = aPt.clone().lerp(bPt, 0.5);
-      const abCascade = abMid.clone().add(new THREE.Vector3(0, -1.45, 0));
-      addBlackLine(frontRiser, abCascade);
-      addBlackLine(abCascade, aPt);
+      const abCascade = frontRiser.clone().lerp(aPt, 0.7);
+      addBlackLine(frontRiser, aPt);
       addBlackLine(abCascade, bPt);
 
-      // Rear riser: C & D cascade (~1.5m below canopy)
+      // Rear riser: straight C-line from riser to C-tab; D-line branches off ~1.5m below canopy
       const cPt = getCanopyAttach(idx, CHORD * 0.12);
       const dPt = getCanopyAttach(idx, CHORD * 0.36);
-      const cdMid = cPt.clone().lerp(dPt, 0.5);
-      const cdCascade = cdMid.clone().add(new THREE.Vector3(0, -1.45, 0));
-      addBlackLine(rearRiser, cdCascade);
-      addBlackLine(cdCascade, cPt);
+      const cdCascade = rearRiser.clone().lerp(cPt, 0.7);
+      addBlackLine(rearRiser, cPt);
       addBlackLine(cdCascade, dPt);
     }
 
     this.blackLineSegments.geometry.attributes.position.needsUpdate = true;
 
-    // Red steering / brake lines from hands/toggles -> cascade ~1.5m below trailing edge -> 3 upper brake lines per side
+    // Red steering / brake lines: straight main line to center tail tab, outer 2 branch off ~1.5m below
     let rIdx = 0;
     const addRedLine = (a: THREE.Vector3, b: THREE.Vector3) => {
       const base = rIdx * 6;
@@ -303,15 +299,19 @@ export class CanopyVisual {
     const leftHand = lRearTop.clone().add(new THREE.Vector3(0, -snapshot.leftToggleDeflection * 0.38, 0.04));
     const rightHand = rRearTop.clone().add(new THREE.Vector3(0, -snapshot.rightToggleDeflection * 0.38, 0.04));
 
-    const leftTailPts = [-3.0, -2.0, -1.0].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
-    const leftBrakeCascade = leftTailPts[1].clone().add(new THREE.Vector3(0, -1.5, 0));
-    addRedLine(leftHand, leftBrakeCascade);
-    for (const tp of leftTailPts) addRedLine(leftBrakeCascade, tp);
+    const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
+    const leftBrakeCascade = leftHand.clone().lerp(leftTailPts[2], 0.65); // ~1.7-1.8m below canopy
+    addRedLine(leftHand, leftTailPts[2]);
+    addRedLine(leftBrakeCascade, leftTailPts[0]);
+    addRedLine(leftBrakeCascade, leftTailPts[1]);
+    addRedLine(leftBrakeCascade, leftTailPts[3]);
 
-    const rightTailPts = [1.0, 2.0, 3.0].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
-    const rightBrakeCascade = rightTailPts[1].clone().add(new THREE.Vector3(0, -1.5, 0));
-    addRedLine(rightHand, rightBrakeCascade);
-    for (const tp of rightTailPts) addRedLine(rightBrakeCascade, tp);
+    const rightTailPts = [0.35, 1.0, 2.0, 3.0].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
+    const rightBrakeCascade = rightHand.clone().lerp(rightTailPts[1], 0.65);
+    addRedLine(rightHand, rightTailPts[1]);
+    addRedLine(rightBrakeCascade, rightTailPts[0]);
+    addRedLine(rightBrakeCascade, rightTailPts[2]);
+    addRedLine(rightBrakeCascade, rightTailPts[3]);
 
     this.redLineSegments.geometry.attributes.position.needsUpdate = true;
 
