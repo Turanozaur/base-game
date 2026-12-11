@@ -203,81 +203,81 @@ export class JumperVisual {
     this.bodyPivot.rotation.set(snapshot.pitchRad, 0, snapshot.rollRad);
     this.bodyPivot.position.set(0, 0, 0);
 
-    // Limb poses by phase (GTA San Andreas style expressive movement)
+    // Limb poses by phase (+X rotation swings -Y limb FORWARD toward -Z!)
     if (snapshot.phase === 'PLATFORM') {
       const speed = Math.hypot(snapshot.velocity.x, snapshot.velocity.z);
       const walkSwing = speed > 0.1 ? Math.sin(timeSec * 10) * 0.52 : 0;
       this.leftLeg.rotation.set(walkSwing, 0, 0);
       this.rightLeg.rotation.set(-walkSwing, 0, 0);
       this.leftArm.rotation.set(-walkSwing * 0.7, 0, -0.08);
-      this.leftElbow.rotation.set(-0.25, 0, 0);
+      this.leftElbow.rotation.set(0.25, 0, 0);
       if (snapshot.handOnPc) {
-        this.rightArm.rotation.set(-0.35, 0, 0.18);
-        this.rightElbow.rotation.set(-0.65, 0, 0);
+        this.rightArm.rotation.set(0.35, 0, 0.18);
+        this.rightElbow.rotation.set(0.65, 0, 0);
       } else {
         this.rightArm.rotation.set(walkSwing * 0.7, 0, 0.08);
-        this.rightElbow.rotation.set(-0.25, 0, 0);
+        this.rightElbow.rotation.set(0.25, 0, 0);
       }
     } else if (snapshot.phase === 'FREEFALL') {
       const exitKick = snapshot.freefallTime < 0.35 ? Math.sin(snapshot.freefallTime * 18) * 0.35 : 0;
       const buffetA = Math.sin(timeSec * 19.0) * 0.07;
       const buffetB = Math.cos(timeSec * 23.0) * 0.07;
 
-      this.leftLeg.rotation.set(0.32 + exitKick + buffetA, 0, -0.22);
-      this.rightLeg.rotation.set(0.32 - exitKick + buffetB, 0, 0.22);
+      this.leftLeg.rotation.set(-0.32 + exitKick + buffetA, 0, -0.22);
+      this.rightLeg.rotation.set(-0.32 - exitKick + buffetB, 0, 0.22);
 
-      // First seconds / boxman arch: arms OUT to the sides (Z) and FORWARD (X) with elbows bent!
+      // Skydiver boxman pose: arms OUT to the sides and FORWARD (+X!), elbows bent UP/FORWARD (+X!)
       // Only sweep arms back when actively tracking steep head-low (pitchRad < -0.65)
       const trackSweep = Math.max(0, Math.min(1, (-snapshot.pitchRad - 0.55) / 0.6));
-      const armForward = -1.08 + trackSweep * 1.35;
-      const armOut = 0.88 - trackSweep * 0.45;
+      const armForward = 1.15 - trackSweep * 1.55;
+      const armOut = 0.85 - trackSweep * 0.45;
 
       this.leftArm.rotation.set(armForward + buffetB, 0, -armOut);
-      this.leftElbow.rotation.set(-0.98 * (1 - trackSweep * 0.7), 0, 0);
+      this.leftElbow.rotation.set(1.05 * (1 - trackSweep * 0.7), 0, 0);
 
       if (snapshot.deployState === 'HAND_REACH') {
-        // Reaching back with bent elbow to grab the orange BOC handle at bottom-right of rig
-        this.rightArm.rotation.set(0.78, 0, 0.22);
-        this.rightElbow.rotation.set(-1.15, 0, 0);
+        // Reaching BACK (-X) with bent elbow to grab the orange BOC handle at bottom-right of rig
+        this.rightArm.rotation.set(-0.78, 0, 0.22);
+        this.rightElbow.rotation.set(1.15, 0, 0);
       } else if (snapshot.handOnPc) {
-        // Hand-held PC held forward and out to the side, elbow bent
-        this.rightArm.rotation.set(-0.95 + buffetA, 0, 0.78);
-        this.rightElbow.rotation.set(-0.9, 0, 0);
+        // Hand-held PC held forward (+X) and out to the side, elbow bent
+        this.rightArm.rotation.set(1.0 + buffetA, 0, 0.78);
+        this.rightElbow.rotation.set(0.95, 0, 0);
       } else {
         this.rightArm.rotation.set(armForward + buffetA, 0, armOut);
-        this.rightElbow.rotation.set(-0.98 * (1 - trackSweep * 0.7), 0, 0);
+        this.rightElbow.rotation.set(1.05 * (1 - trackSweep * 0.7), 0, 0);
       }
     } else if (snapshot.phase === 'DEPLOYING') {
       if (snapshot.deployState === 'PC_PITCH') {
         // Crisp throw motion out to the right
         this.rightArm.rotation.set(0.15, -0.4, 1.45);
-        this.rightElbow.rotation.set(-0.2, 0, 0);
-        this.leftArm.rotation.set(-0.6, 0.2, -0.85);
-        this.leftElbow.rotation.set(-0.6, 0, 0);
+        this.rightElbow.rotation.set(0.2, 0, 0);
+        this.leftArm.rotation.set(0.6, 0.2, -0.85);
+        this.leftElbow.rotation.set(0.6, 0, 0);
       } else {
-        this.leftArm.rotation.set(-2.35, 0, -0.15);
-        this.rightArm.rotation.set(-2.35, 0, 0.15);
-        this.leftElbow.rotation.set(-0.2, 0, 0);
-        this.rightElbow.rotation.set(-0.2, 0, 0);
+        this.leftArm.rotation.set(2.45, 0, -0.15);
+        this.rightArm.rotation.set(2.45, 0, 0.15);
+        this.leftElbow.rotation.set(0.2, 0, 0);
+        this.rightElbow.rotation.set(0.2, 0, 0);
       }
-      this.leftLeg.rotation.set(-0.2, 0, -0.08);
-      this.rightLeg.rotation.set(-0.2, 0, 0.08);
+      this.leftLeg.rotation.set(0.2, 0, -0.08);
+      this.rightLeg.rotation.set(0.2, 0, 0.08);
     } else if (snapshot.phase === 'CANOPY') {
-      // Arms raised to toggles; pulling down lowers upper arms along torso & bends elbows forward!
+      // Arms raised forward-up (+2.45) to toggles; pulling down lowers upper arms along torso & bends elbows forward!
       const leftPull = snapshot.leftToggleDeflection;
       const rightPull = snapshot.rightToggleDeflection;
-      this.leftArm.rotation.set(-2.45 + leftPull * 1.85, 0, -0.18);
-      this.leftElbow.rotation.set(-0.15 - leftPull * 1.45, 0, 0);
+      this.leftArm.rotation.set(2.45 - leftPull * 1.85, 0, -0.18);
+      this.leftElbow.rotation.set(0.15 + leftPull * 1.45, 0, 0);
 
-      this.rightArm.rotation.set(-2.45 + rightPull * 1.85, 0, 0.18);
-      this.rightElbow.rotation.set(-0.15 - rightPull * 1.45, 0, 0);
+      this.rightArm.rotation.set(2.45 - rightPull * 1.85, 0, 0.18);
+      this.rightElbow.rotation.set(0.15 + rightPull * 1.45, 0, 0);
 
-      this.leftLeg.rotation.set(-0.25, 0, -0.08);
-      this.rightLeg.rotation.set(-0.25, 0, 0.08);
+      this.leftLeg.rotation.set(0.25, 0, -0.08);
+      this.rightLeg.rotation.set(0.25, 0, 0.08);
     } else {
       // LANDED (walkable on ground!) or CRASHED
-      this.leftElbow.rotation.set(-0.2, 0, 0);
-      this.rightElbow.rotation.set(-0.2, 0, 0);
+      this.leftElbow.rotation.set(0.2, 0, 0);
+      this.rightElbow.rotation.set(0.2, 0, 0);
       if (snapshot.landingOutcome === 'CRASH') {
         this.bodyPivot.rotation.set(Math.PI * 0.48, 0.3, 0.4);
         this.bodyPivot.position.y = 0.22;
@@ -287,8 +287,8 @@ export class JumperVisual {
         this.bodyPivot.rotation.set(0.45, 0, 0);
         this.leftLeg.rotation.set(-0.35, 0, 0);
         this.rightLeg.rotation.set(-0.35, 0, 0);
-        this.leftArm.rotation.set(-0.8 + packBob, 0, -0.15);
-        this.rightArm.rotation.set(-0.8 - packBob, 0, 0.15);
+        this.leftArm.rotation.set(0.8 + packBob, 0, -0.15);
+        this.rightArm.rotation.set(0.8 - packBob, 0, 0.15);
       } else {
         const speed = Math.hypot(snapshot.velocity.x, snapshot.velocity.z);
         const walkSwing = speed > 0.1 ? Math.sin(timeSec * 10) * 0.52 : 0;

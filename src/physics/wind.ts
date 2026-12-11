@@ -2,14 +2,13 @@ import { clamp, degToRad, length, noise3D, normalize, scale, vec3, type Vec3 } f
 import type { WindConfig } from './types';
 
 export const ANTENNA_HEIGHT_M = 109.0;
-export const TOWER_BASE_HALF_WIDTH_M = 11.0;
+export const TOWER_BASE_HALF_WIDTH_M = 8.5; // 17m x 17m square base
 export const TOWER_TOP_HALF_WIDTH_M = 0.75; // 1.5m wide at top
 
 export function getTowerHalfWidthAtY(y: number): number {
   const t = clamp(y / ANTENNA_HEIGHT_M, 0, 1);
-  // Slightly concave flare at bottom like real steppe lattice masts
-  const curvedT = Math.pow(t, 0.78);
-  return TOWER_BASE_HALF_WIDTH_M + (TOWER_TOP_HALF_WIDTH_M - TOWER_BASE_HALF_WIDTH_M) * curvedT;
+  // Straight linear taper from 17m base to 1.5m top
+  return TOWER_BASE_HALF_WIDTH_M + (TOWER_TOP_HALF_WIDTH_M - TOWER_BASE_HALF_WIDTH_M) * t;
 }
 
 export interface WindSample {

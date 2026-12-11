@@ -325,9 +325,9 @@ function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
     beaconLights.push(bulb);
   }
 
-  // Compound concrete base & perimeter around wide tower foot
+  // Compound concrete base & perimeter around 17m tower foot
   const basePad = new THREE.Mesh(
-    new THREE.BoxGeometry(25.0, 0.24, 25.0),
+    new THREE.BoxGeometry(19.5, 0.24, 19.5),
     new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 0.9 })
   );
   basePad.position.y = 0.12;
@@ -339,7 +339,7 @@ function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
     new THREE.BoxGeometry(3.6, 2.5, 2.8),
     new THREE.MeshStandardMaterial({ color: 0x6b675f, roughness: 0.88 })
   );
-  shack.position.set(-16, 1.25, -4);
+  shack.position.set(-13.5, 1.25, -4);
   shack.castShadow = true;
   shack.receiveShadow = true;
   tower.add(shack);
@@ -500,81 +500,123 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
 function createBlackNissanTiida(): THREE.Group {
   const car = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: 0x121318,
-    metalness: 0.55,
-    roughness: 0.35,
+    color: 0x131419,
+    metalness: 0.58,
+    roughness: 0.34,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0x0b0b0e,
+    roughness: 0.8,
   });
   const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x1a2430,
+    color: 0x16202b,
     metalness: 0.85,
     roughness: 0.12,
   });
   const sunroofMat = new THREE.MeshStandardMaterial({
-    color: 0x0d1218,
-    metalness: 0.9,
+    color: 0x090e14,
+    metalness: 0.92,
     roughness: 0.08,
   });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.88 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.75, roughness: 0.3 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xc4c8d0, metalness: 0.8, roughness: 0.25 });
 
-  // Lower body chassis (~4.2m long, 1.7m wide)
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.62, 4.15), bodyMat);
-  lower.position.y = 0.56;
+  // Nissan Tiida C11 5-door hatchback profile (~4.2m long, 1.69m wide, 1.53m tall)
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.69, 0.56, 4.18), bodyMat);
+  lower.position.set(0, 0.52, 0);
   lower.castShadow = true;
   lower.receiveShadow = true;
   car.add(lower);
 
-  // Hatchback cabin
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.58, 2.35), bodyMat);
-  cabin.position.set(0, 1.12, 0.28);
+  // Short sloped Tiida hood
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.16, 1.05), bodyMat);
+  hood.position.set(0, 0.82, -1.48);
+  hood.rotation.x = 0.14;
+  hood.castShadow = true;
+  car.add(hood);
+
+  // Front & rear bumpers
+  const fBumper = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 0.22), bodyMat);
+  fBumper.position.set(0, 0.36, -2.04);
+  car.add(fBumper);
+
+  const rBumper = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.26, 0.22), bodyMat);
+  rBumper.position.set(0, 0.38, 2.04);
+  car.add(rBumper);
+
+  // Tall rounded-boxy Tiida cabin roof
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.58, 2.28), bodyMat);
+  cabin.position.set(0, 1.12, 0.42);
   cabin.castShadow = true;
   car.add(cabin);
 
-  // Sloped windshield & rear hatch glass
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.52, 0.06), glassMat);
-  windshield.position.set(0, 1.1, -0.92);
-  windshield.rotation.x = -0.68;
+  // Raked windshield
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.62, 0.06), glassMat);
+  windshield.position.set(0, 1.08, -0.82);
+  windshield.rotation.x = -0.82;
   car.add(windshield);
 
-  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.48, 0.06), glassMat);
-  rearGlass.position.set(0, 1.12, 1.48);
-  rearGlass.rotation.x = 0.52;
+  // Steep hatchback rear glass + C-pillar look
+  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.52, 0.06), glassMat);
+  rearGlass.position.set(0, 1.12, 1.64);
+  rearGlass.rotation.x = 0.42;
   car.add(rearGlass);
 
-  // Side windows
-  const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.38, 1.95), glassMat);
-  sideWin.position.set(0, 1.14, 0.3);
+  // Side windows (front + rear + C-pillar quarter glass)
+  const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.38, 1.98), glassMat);
+  sideWin.position.set(0, 1.14, 0.42);
   car.add(sideWin);
 
-  // Closed sunroof on the roof
-  const sunroof = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.03, 0.58), sunroofMat);
-  sunroof.position.set(0, 1.415, -0.08);
+  // Closed sunroof with thin rubber trim
+  const sunroofTrim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.025, 0.64), trimMat);
+  sunroofTrim.position.set(0, 1.415, 0.08);
+  car.add(sunroofTrim);
+  const sunroof = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.03, 0.56), sunroofMat);
+  sunroof.position.set(0, 1.42, 0.08);
   car.add(sunroof);
 
-  // Headlights & taillights
-  const headlightMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffe4a8, emissiveIntensity: 0.45 });
+  // Side mirrors
+  for (const sx of [-0.88, 0.88]) {
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.12), bodyMat);
+    mirror.position.set(sx, 0.96, -0.78);
+    car.add(mirror);
+  }
+
+  // Wide Tiida front grille with chrome strip + swept-back headlights
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.05), trimMat);
+  grille.position.set(0, 0.64, -2.09);
+  car.add(grille);
+
+  const chromeBar = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.03, 0.06), rimMat);
+  chromeBar.position.set(0, 0.65, -2.095);
+  car.add(chromeBar);
+
+  const headlightMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffe4a8, emissiveIntensity: 0.4 });
   const taillightMat = new THREE.MeshStandardMaterial({ color: 0xcc1818, emissive: 0x990000, emissiveIntensity: 0.35 });
   for (const sx of [-0.62, 0.62]) {
-    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.08), headlightMat);
-    hl.position.set(sx, 0.64, -2.06);
+    // Swept-back Tiida headlights
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.24), headlightMat);
+    hl.position.set(sx, 0.68, -1.96);
+    hl.rotation.y = sx > 0 ? -0.25 : 0.25;
     car.add(hl);
 
-    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), taillightMat);
-    tl.position.set(sx, 0.68, 2.06);
+    // Tall vertical Tiida rear taillights
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.12), taillightMat);
+    tl.position.set(sx * 1.06, 0.84, 2.02);
     car.add(tl);
   }
 
-  // 4 Wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.22, 14);
+  // 4 Wheels (15" alloy look)
+  const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.21, 14);
   wheelGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.23, 10);
+  const rimGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.22, 10);
   rimGeo.rotateZ(Math.PI / 2);
 
   for (const [wx, wz] of [
-    [-0.84, -1.25],
-    [0.84, -1.25],
-    [-0.84, 1.28],
-    [0.84, 1.28],
+    [-0.82, -1.28],
+    [0.82, -1.28],
+    [-0.82, 1.3],
+    [0.82, 1.3],
   ]) {
     const tire = new THREE.Mesh(wheelGeo, tireMat);
     tire.position.set(wx, 0.31, wz);
