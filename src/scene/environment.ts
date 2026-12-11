@@ -19,30 +19,30 @@ function createSteppeGroundTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Base dry Almaty steppe earth
-  ctx.fillStyle = '#5c4e3c';
+  // Late-November frosty steppe: frozen earth + patchy snow/hoarfrost
+  ctx.fillStyle = '#6e6a64';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle patchy dry grass & soil variation
-  for (let i = 0; i < 6500; i++) {
+  // Patchy frost/snow & frozen steppe soil
+  for (let i = 0; i < 7500; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const r = 2 + Math.random() * 10;
+    const r = 3 + Math.random() * 14;
     const shade = Math.random();
-    if (shade < 0.35) {
-      ctx.fillStyle = 'rgba(72, 60, 44, 0.35)';
-    } else if (shade < 0.7) {
-      ctx.fillStyle = 'rgba(115, 96, 68, 0.25)';
+    if (shade < 0.42) {
+      ctx.fillStyle = 'rgba(208, 218, 228, 0.34)'; // light snow / frost patch
+    } else if (shade < 0.72) {
+      ctx.fillStyle = 'rgba(72, 62, 52, 0.35)'; // dark frozen earth
     } else {
-      ctx.fillStyle = 'rgba(138, 118, 82, 0.18)';
+      ctx.fillStyle = 'rgba(134, 118, 86, 0.24)'; // dry grass soil
     }
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Dirt tire tracks / steppe roads (inspired by reference photos)
-  ctx.strokeStyle = 'rgba(135, 116, 92, 0.45)';
+  // Dark thawed/frozen dirt tire tracks (matching reference photo #5 & #6)
+  ctx.strokeStyle = 'rgba(66, 58, 50, 0.52)';
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(0, size * 0.52);
@@ -54,7 +54,7 @@ function createSteppeGroundTexture(): THREE.CanvasTexture {
   ctx.quadraticCurveTo(size * 0.48, size * 0.475, size, size * 0.565);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(125, 108, 84, 0.35)';
+  ctx.strokeStyle = 'rgba(74, 66, 56, 0.42)';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(size * 0.35, 0);
@@ -334,19 +334,19 @@ function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
 }
 
 export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
-  // Golden-hour steppe sky & atmospheric fog (GTA SA/IV sunset vibe)
-  scene.background = new THREE.Color(0xc89b6e);
-  scene.fog = new THREE.FogExp2(0xcfa57c, 0.00145);
+  // Frosty late-November steppe sky & crisp cold haze
+  scene.background = new THREE.Color(0xbac6d4);
+  scene.fog = new THREE.FogExp2(0xc4cdd8, 0.00145);
 
-  // Sky dome gradient
+  // Sky dome gradient (cool winter-blue zenith -> frosty pale horizon sunset)
   const skyGeo = new THREE.SphereGeometry(1800, 24, 16);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      topColor: { value: new THREE.Color(0x3a6b9c) },
-      midColor: { value: new THREE.Color(0x9fb8cc) },
-      horizonColor: { value: new THREE.Color(0xf0b575) },
+      topColor: { value: new THREE.Color(0x3b6896) },
+      midColor: { value: new THREE.Color(0xa6bdd4) },
+      horizonColor: { value: new THREE.Color(0xe6be94) },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -371,11 +371,11 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   });
   scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-  // Directional golden-hour sunlight
-  const hemi = new THREE.HemisphereLight(0xaac7e6, 0x6e553b, 0.75);
+  // Frosty late-November sunlight
+  const hemi = new THREE.HemisphereLight(0xb8d4f0, 0x73706c, 0.85);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xffdfb0, 2.2);
+  const sun = new THREE.DirectionalLight(0xffe9cc, 2.05);
   sun.position.set(160, 120, -140);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -476,6 +476,33 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
     bush.receiveShadow = true;
     scene.add(bush);
   }
+
+  // Knee-high dry late-November steppe grass across LZ & steppe (~0.48 - 0.65m tall, 1 draw call!)
+  const grassCount = 2600;
+  const bladeGeo = new THREE.ConeGeometry(0.06, 0.56, 3);
+  bladeGeo.translate(0, 0.28, 0);
+  const grassMat = new THREE.MeshStandardMaterial({
+    color: 0x94835c,
+    roughness: 0.95,
+  });
+  const grassInstanced = new THREE.InstancedMesh(bladeGeo, grassMat, grassCount);
+  const gDummy = new THREE.Object3D();
+  for (let i = 0; i < grassCount; i++) {
+    // Concentrate around landing zone (z~55) and steppe around tower
+    const ang = i * 2.39996;
+    const dist = 4 + Math.sqrt(i / grassCount) * 125;
+    const gx = Math.cos(ang) * dist + (i % 7 - 3) * 0.6;
+    const gz = Math.sin(ang) * dist + 20 + ((i * 3) % 7 - 3) * 0.6;
+    const hScale = 0.8 + ((i * 17) % 10) * 0.045;
+    gDummy.position.set(gx, 0, gz);
+    gDummy.rotation.set(((i % 5) - 2) * 0.08, ang, (((i * 3) % 5) - 2) * 0.08);
+    gDummy.scale.set(1.2, hScale, 1.2);
+    gDummy.updateMatrix();
+    grassInstanced.setMatrixAt(i, gDummy.matrix);
+  }
+  grassInstanced.instanceMatrix.needsUpdate = true;
+  grassInstanced.receiveShadow = true;
+  scene.add(grassInstanced);
 
   // Bare steppe trees around the antenna & road (inspired by reference photos)
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b3129, roughness: 0.95 });

@@ -21,10 +21,10 @@ export class WindParticles {
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
 
     const mat = new THREE.PointsMaterial({
-      color: 0xf5e2c4,
-      size: 0.18,
+      color: 0xf2f7ff,
+      size: 0.22,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.72,
       depthWrite: false,
     });
 
