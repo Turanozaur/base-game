@@ -2,7 +2,7 @@ import { clamp, degToRad, length, noise3D, normalize, scale, vec3, type Vec3 } f
 import type { WindConfig } from './types';
 
 export const ANTENNA_HEIGHT_M = 109.0;
-export const TOWER_BASE_HALF_WIDTH_M = 8.5; // 17m x 17m square base
+export const TOWER_BASE_HALF_WIDTH_M = 10.0; // 20m x 20m square base
 export const TOWER_TOP_HALF_WIDTH_M = 0.75; // 1.5m wide at top
 
 export function getTowerHalfWidthAtY(y: number): number {

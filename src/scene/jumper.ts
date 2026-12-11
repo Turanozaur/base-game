@@ -44,15 +44,25 @@ export class JumperVisual {
     torso.castShadow = true;
     this.bodyPivot.add(torso);
 
-    // Black Rig / Container on back with full-length vertical yellow stripe
-    const rig = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.48, 0.14), rigBlackMat);
+    // Black Rig / Container on back with full-length vertical yellow stripe + harness straps
+    const rig = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.49, 0.15), rigBlackMat);
     rig.position.set(0, 1.13, 0.16);
     rig.castShadow = true;
     this.bodyPivot.add(rig);
 
-    const yellowStripe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.485, 0.02), yellowStripeMat);
-    yellowStripe.position.set(0, 1.13, 0.225);
+    const yellowStripe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.495, 0.02), yellowStripeMat);
+    yellowStripe.position.set(0, 1.13, 0.23);
     this.bodyPivot.add(yellowStripe);
+
+    const harnessMat = new THREE.MeshStandardMaterial({ color: 0x18191d, roughness: 0.78 });
+    for (const sx of [-0.12, 0.12]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.56, 0.25), harnessMat);
+      strap.position.set(sx, 1.14, 0.01);
+      this.bodyPivot.add(strap);
+    }
+    const chestStrap = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.24), harnessMat);
+    chestStrap.position.set(0, 1.24, 0);
+    this.bodyPivot.add(chestStrap);
 
     // Orange BOC Pilot Chute handle sticking out of the bottom-right corner of the rig
     const bocMat = new THREE.MeshStandardMaterial({ color: 0xff5e14, roughness: 0.55 });
@@ -64,27 +74,34 @@ export class JumperVisual {
     this.rigBackAnchor.position.set(0, 1.25, 0.24);
     this.bodyPivot.add(this.rigBackAnchor);
 
-    // Dark jacket collar + Head + Black Helmet + GoPro mount
+    // Dark jacket collar + Face + Open-face Black Helmet (no GoPro)
     const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.1, 10), blackCloth);
     collar.position.y = 1.43;
     this.bodyPivot.add(collar);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), blackCloth);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), skinMat);
     head.position.y = 1.56;
     head.castShadow = true;
     this.bodyPivot.add(head);
 
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x16181c });
+    for (const sx of [-0.04, 0.04]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 6), eyeMat);
+      eye.position.set(sx, 1.57, -0.105);
+      this.bodyPivot.add(eye);
+    }
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.032, 0.025), skinMat);
+    nose.position.set(0, 1.545, -0.115);
+    this.bodyPivot.add(nose);
+
     const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.132, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.65),
+      new THREE.SphereGeometry(0.132, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
       blackHelmetMat
     );
-    helmet.position.y = 1.57;
+    helmet.position.set(0, 1.575, 0.008);
+    helmet.rotation.x = 0.12;
     helmet.castShadow = true;
     this.bodyPivot.add(helmet);
-
-    const gopro = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.035, 0.04), blackHelmetMat);
-    gopro.position.set(0, 1.66, -0.11);
-    this.bodyPivot.add(gopro);
 
     // Articulated arms (upper arm + elbow + forearm + human hands)
     const makeArm = (side: -1 | 1, shoulder: THREE.Group, elbow: THREE.Group) => {
@@ -109,10 +126,12 @@ export class JumperVisual {
     };
     makeArm(-1, this.leftArm, this.leftElbow);
     makeArm(1, this.rightArm, this.rightElbow);
-    this.leftArm.rotation.order = 'ZYX';
-    this.rightArm.rotation.order = 'ZYX';
+    // XYZ order: Z abducts arm out to the sides first, then X swings it forward/up cleanly!
+    this.leftArm.rotation.order = 'XYZ';
+    this.rightArm.rotation.order = 'XYZ';
 
-    // Legs with knee pads & light sneakers
+    // Legs with knee pads, leg straps & two-tone sneakers
+    const soleMat = new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.65 });
     const makeLeg = (side: -1 | 1, target: THREE.Group) => {
       target.position.set(side * 0.11, 0.87, 0);
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.78, 8), darkPants);
@@ -120,14 +139,24 @@ export class JumperVisual {
       leg.castShadow = true;
       target.add(leg);
 
+      // Harness leg strap around upper thigh
+      const legStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.05, 8), harnessMat);
+      legStrap.position.y = -0.14;
+      target.add(legStrap);
+
       const kneePad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.05), padBlackMat);
       kneePad.position.set(0, -0.38, -0.06);
       target.add(kneePad);
 
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.22), sneakerMat);
-      shoe.position.set(0, -0.82, -0.04);
-      shoe.castShadow = true;
-      target.add(shoe);
+      // Two-tone sneaker (upper + white rubber sole + toe cap)
+      const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.065, 0.21), sneakerMat);
+      shoeUpper.position.set(0, -0.805, -0.04);
+      shoeUpper.castShadow = true;
+      target.add(shoeUpper);
+
+      const shoeSole = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.028, 0.225), soleMat);
+      shoeSole.position.set(0, -0.848, -0.04);
+      target.add(shoeSole);
       this.bodyPivot.add(target);
     };
     makeLeg(-1, this.leftLeg);
@@ -223,17 +252,22 @@ export class JumperVisual {
       const buffetA = Math.sin(timeSec * 19.0) * 0.07;
       const buffetB = Math.cos(timeSec * 23.0) * 0.07;
 
-      this.leftLeg.rotation.set(-0.32 + exitKick + buffetA, 0, -0.22);
-      this.rightLeg.rotation.set(-0.32 - exitKick + buffetB, 0, 0.22);
+      // Smoothly transition into horizontal belly-fly arch pose in freefall
+      const bellyTilt = Math.min(1, snapshot.freefallTime / 0.55);
+      this.bodyPivot.rotation.x = snapshot.pitchRad * 0.6 - bellyTilt * 0.75;
 
-      // Skydiver boxman pose: arms OUT to the sides and FORWARD (+X!), elbows bent UP/FORWARD (+X!)
+      // Knees bent slightly upward in belly-fly arch
+      this.leftLeg.rotation.set(-0.42 + exitKick + buffetA, 0, -0.24);
+      this.rightLeg.rotation.set(-0.42 - exitKick + buffetB, 0, 0.24);
+
+      // Belly-fly skydiver goalpost/boxman arms: abducted out (Z) and swung FORWARD in front of helmet (X)!
       // Only sweep arms back when actively tracking steep head-low (pitchRad < -0.65)
       const trackSweep = Math.max(0, Math.min(1, (-snapshot.pitchRad - 0.55) / 0.6));
-      const armForward = 1.15 - trackSweep * 1.55;
-      const armOut = 0.85 - trackSweep * 0.45;
+      const armForward = 1.65 - trackSweep * 2.1;
+      const armOut = 0.95 - trackSweep * 0.55;
 
       this.leftArm.rotation.set(armForward + buffetB, 0, -armOut);
-      this.leftElbow.rotation.set(1.05 * (1 - trackSweep * 0.7), 0, 0);
+      this.leftElbow.rotation.set(0.85 * (1 - trackSweep * 0.7), 0, 0);
 
       if (snapshot.deployState === 'HAND_REACH') {
         // Reaching BACK (-X) with bent elbow to grab the orange BOC handle at bottom-right of rig
@@ -241,11 +275,11 @@ export class JumperVisual {
         this.rightElbow.rotation.set(1.15, 0, 0);
       } else if (snapshot.handOnPc) {
         // Hand-held PC held forward (+X) and out to the side, elbow bent
-        this.rightArm.rotation.set(1.0 + buffetA, 0, 0.78);
-        this.rightElbow.rotation.set(0.95, 0, 0);
+        this.rightArm.rotation.set(1.5 + buffetA, 0, 0.85);
+        this.rightElbow.rotation.set(0.85, 0, 0);
       } else {
         this.rightArm.rotation.set(armForward + buffetA, 0, armOut);
-        this.rightElbow.rotation.set(1.05 * (1 - trackSweep * 0.7), 0, 0);
+        this.rightElbow.rotation.set(0.85 * (1 - trackSweep * 0.7), 0, 0);
       }
     } else if (snapshot.phase === 'DEPLOYING') {
       if (snapshot.deployState === 'PC_PITCH') {
