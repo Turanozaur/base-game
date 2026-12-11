@@ -649,7 +649,21 @@ export class BaseJumpSimulation {
 
     const lineHeight = 6.5;
     this.canopyPosition = add(this.position, vec3(0, lineHeight, 0));
-    this.pcPosition = add(this.canopyPosition, vec3(-fwd.x * 0.6, 1.35, -fwd.z * 0.6));
+
+    // Trail the 46" PC on the full 2.7m bridle BEHIND the canopy in the relative airflow + wind flutter
+    const trailVec = airVel.x * airVel.x + airVel.z * airVel.z > 0.5
+      ? normalize(vec3(-airVel.x, 0.25 + this.frontRiserDeflection * 0.25, -airVel.z))
+      : normalize(vec3(-fwd.x, 0.25, -fwd.z));
+    const flutterX = Math.sin(this.simTime * 5.5) * 0.14 * (0.4 + this.lastWindSample.turbulence);
+    const flutterY = Math.cos(this.simTime * 4.3) * 0.1;
+    this.pcPosition = add(
+      this.canopyPosition,
+      vec3(
+        trailVec.x * this.rigConfig.bridleLengthM + flutterX,
+        0.35 + trailVec.y * this.rigConfig.bridleLengthM * 0.45 + flutterY,
+        trailVec.z * this.rigConfig.bridleLengthM
+      )
+    );
 
     this.checkCollisions();
   }
@@ -699,14 +713,19 @@ export class BaseJumpSimulation {
       this.velocity = scale(this.velocity, Math.max(0, 1 - dt * 5));
     }
 
-    // Canopy settles relative to jumper's impact altitude (not falling to y=0 if hung up on antenna!)
+    // Canopy settles relative to jumper's impact altitude (hangs down from mast if crashed on antenna!)
     const fwdC = this.forwardXZ(this.canopyHeadingRad);
-    const settleY = this.position.y > 0.8 ? this.position.y + 1.4 : 0.22;
+    const hungOnTower = this.position.y >= 0.8;
+    const settleY = hungOnTower ? this.position.y + 3.4 : 0.22;
     if (this.collapseProgress < 0.99) {
-      this.canopyPosition.y = lerp(this.canopyPosition.y, settleY, dt * 2.2);
+      this.canopyPosition.y = lerp(this.canopyPosition.y, settleY, dt * 2.5);
       this.pcPosition = lerpVec3(
         this.pcPosition,
-        vec3(this.canopyPosition.x - fwdC.x * 1.4, Math.max(0.12, settleY - 0.1), this.canopyPosition.z - fwdC.z * 1.4),
+        vec3(
+          this.canopyPosition.x - fwdC.x * (hungOnTower ? 0.5 : 1.4),
+          hungOnTower ? settleY - 1.2 : 0.12,
+          this.canopyPosition.z - fwdC.z * (hungOnTower ? 0.5 : 1.4)
+        ),
         dt * 2.2
       );
     }

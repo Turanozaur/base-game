@@ -17,8 +17,7 @@ export class JumperVisual {
   private readonly bocHandleMesh: THREE.Mesh;
   private readonly stashBagMesh: THREE.Mesh;
   private readonly deployedPcGroup = new THREE.Group();
-  private readonly bridleLine: THREE.Line;
-  private readonly bridlePositions = new Float32Array(6);
+  private readonly bridleRibbon: THREE.Mesh;
 
   // Anchor in world space for the rig back / bridle attachment
   private readonly rigBackAnchor = new THREE.Object3D();
@@ -187,36 +186,54 @@ export class JumperVisual {
     this.root.add(this.bodyPivot);
     scene.add(this.root);
 
-    // Deployed 46" Orange Pilot Chute (radius ~0.58m -> 46" diameter)
+    // Deployed 46" Orange Pilot Chute (8-gore faceted canopy + mesh skirt + apex vent)
+    const brightPcMat = new THREE.MeshStandardMaterial({
+      color: 0xff6d1f,
+      roughness: 0.62,
+      side: THREE.DoubleSide,
+    });
     const pcCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.58, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      pcMat
+      new THREE.SphereGeometry(0.56, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      brightPcMat
     );
     pcCap.castShadow = true;
     this.deployedPcGroup.add(pcCap);
 
-    // Black center apex vent on PC (matches reference photo!)
+    // Lower mesh skirt cone connecting PC cap to bridle attachment
+    const pcSkirt = new THREE.Mesh(
+      new THREE.ConeGeometry(0.54, 0.45, 8, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xd9dce2,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.55,
+      })
+    );
+    pcSkirt.rotation.x = Math.PI;
+    pcSkirt.position.y = -0.18;
+    this.deployedPcGroup.add(pcSkirt);
+
+    // Black center apex vent on PC
     const pcApex = new THREE.Mesh(
-      new THREE.CircleGeometry(0.12, 12),
+      new THREE.CircleGeometry(0.11, 8),
       new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.DoubleSide })
     );
     pcApex.rotation.x = -Math.PI / 2;
-    pcApex.position.y = 0.57;
+    pcApex.position.y = 0.55;
     this.deployedPcGroup.add(pcApex);
 
     this.deployedPcGroup.visible = false;
     scene.add(this.deployedPcGroup);
 
-    // 2.7m Bridle line
-    const bridleGeo = new THREE.BufferGeometry();
-    bridleGeo.setAttribute('position', new THREE.BufferAttribute(this.bridlePositions, 3));
-    this.bridleLine = new THREE.Line(
+    // 2.7m Flat nylon webbing bridle (wider, lighter off-white strap)
+    const bridleGeo = new THREE.BoxGeometry(0.036, 0.008, 1);
+    this.bridleRibbon = new THREE.Mesh(
       bridleGeo,
-      new THREE.LineBasicMaterial({ color: 0xe6d690 })
+      new THREE.MeshStandardMaterial({ color: 0xf2ebd9, roughness: 0.75 })
     );
-    this.bridleLine.frustumCulled = false;
-    this.bridleLine.visible = false;
-    scene.add(this.bridleLine);
+    this.bridleRibbon.frustumCulled = false;
+    this.bridleRibbon.visible = false;
+    scene.add(this.bridleRibbon);
   }
 
   public update(
@@ -315,8 +332,14 @@ export class JumperVisual {
       this.leftElbow.rotation.set(0.2, 0, 0);
       this.rightElbow.rotation.set(0.2, 0, 0);
       if (snapshot.landingOutcome === 'CRASH') {
-        this.bodyPivot.rotation.set(Math.PI * 0.48, 0.3, 0.4);
-        this.bodyPivot.position.y = 0.22;
+        if (snapshot.position.y >= 0.8) {
+          // Hung up limp on the antenna
+          this.bodyPivot.rotation.set(0.22, 0.15, 0.18);
+          this.bodyPivot.position.y = 0;
+        } else {
+          this.bodyPivot.rotation.set(Math.PI * 0.48, 0.3, 0.4);
+          this.bodyPivot.position.y = 0.22;
+        }
       } else if (!snapshot.canopyPacked) {
         // Packing canopy on the ground (~3s)
         const packBob = Math.sin(timeSec * 6) * 0.12;
@@ -344,11 +367,11 @@ export class JumperVisual {
     // Stashbag visible in right hand once canopy is packed post-landing
     this.stashBagMesh.visible = snapshot.canopyPacked;
 
-    // Deployed 46" PC & 2.7m bridle (hide once packed into stashbag)
+    // Deployed 46" PC & 2.7m bridle ribbon (hide once packed into stashbag)
     this.deployedPcGroup.visible = snapshot.pcDeployed && !snapshot.canopyPacked;
-    this.bridleLine.visible = snapshot.pcDeployed && !snapshot.canopyPacked;
+    this.bridleRibbon.visible = snapshot.pcDeployed && !snapshot.canopyPacked;
 
-    if (snapshot.pcDeployed) {
+    if (snapshot.pcDeployed && !snapshot.canopyPacked) {
       this.deployedPcGroup.position.set(snapshot.pcPosition.x, snapshot.pcPosition.y, snapshot.pcPosition.z);
 
       const startPos = new THREE.Vector3();
@@ -358,18 +381,28 @@ export class JumperVisual {
         this.rigBackAnchor.getWorldPosition(startPos);
       }
 
-      this.bridlePositions[0] = startPos.x;
-      this.bridlePositions[1] = startPos.y;
-      this.bridlePositions[2] = startPos.z;
-      this.bridlePositions[3] = snapshot.pcPosition.x;
-      this.bridlePositions[4] = snapshot.pcPosition.y;
-      this.bridlePositions[5] = snapshot.pcPosition.z;
-      this.bridleLine.geometry.attributes.position.needsUpdate = true;
+      const endPos = new THREE.Vector3(snapshot.pcPosition.x, snapshot.pcPosition.y, snapshot.pcPosition.z);
+      const bridleVec = new THREE.Vector3().subVectors(endPos, startPos);
+      const bridleDist = Math.max(0.05, bridleVec.length());
 
+      this.bridleRibbon.position.copy(startPos).addScaledVector(bridleVec, 0.5);
+      this.bridleRibbon.scale.set(1, 1, bridleDist);
+      this.bridleRibbon.lookAt(endPos);
+
+      // Orient PC along the bridle / airflow and collapse/crumple it slightly when trailing behind open canopy
       if (snapshot.deployState === 'COLLAPSED') {
-        this.deployedPcGroup.scale.set(1, 0.25, 1);
+        this.deployedPcGroup.scale.set(0.7, 0.25, 0.7);
+        this.deployedPcGroup.rotation.set(0, 0, 0);
+      } else if (snapshot.phase === 'CANOPY') {
+        // Trailing behind canopy: smaller, partially deflated cone in the wake + subtle wind sway
+        this.deployedPcGroup.scale.set(0.62, 0.85, 0.62);
+        this.deployedPcGroup.lookAt(startPos);
+        this.deployedPcGroup.rotateX(-Math.PI / 2);
       } else {
+        // Extracting in freefall: full 46" inflated dome pulling away from jumper
         this.deployedPcGroup.scale.set(1, 1, 1);
+        this.deployedPcGroup.lookAt(startPos);
+        this.deployedPcGroup.rotateX(-Math.PI / 2);
       }
     }
   }

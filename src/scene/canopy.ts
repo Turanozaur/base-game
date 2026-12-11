@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PhysicsSnapshot } from '../physics';
+import { lerp, type PhysicsSnapshot } from '../physics';
 import { createCanopyRipstopTexture } from './textures';
 
 const NUM_CELLS = 7;
@@ -182,11 +182,21 @@ export class CanopyVisual {
       heightScale = 0.75;
     } else if (snapshot.deployState === 'COLLAPSED') {
       const c = snapshot.collapseProgress;
-      spanScale = 1 - c * 0.28;
-      chordScale = 1 - c * 0.18;
-      heightScale = Math.max(0.08, 1 - c * 0.92);
-      this.canopyGroup.rotation.x = snapshot.canopyPitchRad * (1 - c) + c * 0.15;
-      this.canopyGroup.rotation.z = snapshot.canopyRollRad * (1 - c);
+      if (snapshot.position.y >= 0.8) {
+        // Hung up on the antenna: canopy drapes/hangs vertically bunched up on the mast
+        spanScale = lerp(1, 0.42, c);
+        chordScale = lerp(1, 0.55, c);
+        heightScale = lerp(1, 0.72, c);
+        this.canopyGroup.rotation.x = snapshot.canopyPitchRad * (1 - c) + c * (Math.PI * 0.44);
+        this.canopyGroup.rotation.z = snapshot.canopyRollRad * (1 - c) + c * 0.18;
+      } else {
+        // On ground: deflates & collapses flat like fabric
+        spanScale = 1 - c * 0.28;
+        chordScale = 1 - c * 0.18;
+        heightScale = Math.max(0.08, 1 - c * 0.92);
+        this.canopyGroup.rotation.x = snapshot.canopyPitchRad * (1 - c) + c * 0.15;
+        this.canopyGroup.rotation.z = snapshot.canopyRollRad * (1 - c);
+      }
     }
 
     this.canopyGroup.scale.set(spanScale, heightScale, chordScale);
