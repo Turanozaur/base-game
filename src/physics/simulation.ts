@@ -264,12 +264,17 @@ export class BaseJumpSimulation {
   private stepFreefall(dt: number, input: ControlInput): void {
     this.freefallTime += dt;
 
-    // Body attitude control: allow full head-down pitch-over (-2.15 rad ~ -123°) if pushing forward or failing to arch!
-    const naturalPitchTorque = -0.18; // slight natural forward tumble tendency on exit if not arching
+    // Body attitude control:
+    // First 2.0s: stable belly-fly arch (prevent tipping backward feet-down when pressing S).
+    // After 2.0s: pressing W pitches into tracking / head-low.
+    const canTrack = this.freefallTime >= 2.0;
+    const minPitch = canTrack ? -2.05 : -0.65;
+    const maxPitch = 0.25; // clean belly arch, never tipping feet-down
+    const naturalPitchTorque = canTrack ? -0.14 : -0.05;
     this.pitchRad = clamp(
-      this.pitchRad + (naturalPitchTorque - input.moveY * 2.1) * dt,
-      -2.15,
-      0.75
+      this.pitchRad + (naturalPitchTorque - input.moveY * (canTrack ? 1.85 : 0.85)) * dt,
+      minPitch,
+      maxPitch
     );
     this.rollRad = clamp(lerp(this.rollRad, -input.moveX * 0.72, dt * 5), -0.95, 0.95);
     this.headingRad = wrapAngleRad(this.headingRad - input.moveX * 1.25 * dt);

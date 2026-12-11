@@ -260,9 +260,11 @@ export class JumperVisual {
       this.leftLeg.rotation.set(-0.42 + exitKick + buffetA, 0, -0.24);
       this.rightLeg.rotation.set(-0.42 - exitKick + buffetB, 0, 0.24);
 
-      // Belly-fly skydiver goalpost/boxman arms: abducted out (Z) and swung FORWARD in front of helmet (X)!
-      // Only sweep arms back when actively tracking steep head-low (pitchRad < -0.65)
-      const trackSweep = Math.max(0, Math.min(1, (-snapshot.pitchRad - 0.55) / 0.6));
+      // First 2 seconds: ALWAYS belly-fly pose (arms forward & out, elbows bent).
+      // From 2.0s to 3.5s+: smoothly sweep arms back into tracking if pitching forward (W).
+      const timeTrackGate = Math.max(0, Math.min(1, (snapshot.freefallTime - 2.0) / 1.4));
+      const pitchTrack = Math.max(0, Math.min(1, (-snapshot.pitchRad - 0.45) / 0.55));
+      const trackSweep = timeTrackGate * pitchTrack;
       const armForward = 1.65 - trackSweep * 2.1;
       const armOut = 0.95 - trackSweep * 0.55;
 
