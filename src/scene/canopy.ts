@@ -138,10 +138,11 @@ export class CanopyVisual {
 
   public update(snapshot: PhysicsSnapshot, showSlider: boolean): void {
     const active =
-      snapshot.deployState === 'LINE_STRETCH' ||
-      snapshot.deployState === 'INFLATING' ||
-      snapshot.deployState === 'OPEN' ||
-      snapshot.deployState === 'COLLAPSED';
+      !snapshot.canopyPacked &&
+      (snapshot.deployState === 'LINE_STRETCH' ||
+        snapshot.deployState === 'INFLATING' ||
+        snapshot.deployState === 'OPEN' ||
+        snapshot.deployState === 'COLLAPSED');
 
     this.root.visible = active;
     if (!active) return;

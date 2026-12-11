@@ -80,6 +80,7 @@ export interface PhysicsSnapshot {
   inflationProgress: number;
   sliderProgress: number;
   collapseProgress: number;
+  canopyPacked: boolean;
   pcPosition: Vec3;
   pcDeployed: boolean;
   handOnPc: boolean;

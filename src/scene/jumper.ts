@@ -15,6 +15,7 @@ export class JumperVisual {
 
   private readonly handPcMesh: THREE.Mesh;
   private readonly bocHandleMesh: THREE.Mesh;
+  private readonly stashBagMesh: THREE.Mesh;
   private readonly deployedPcGroup = new THREE.Group();
   private readonly bridleLine: THREE.Line;
   private readonly bridlePositions = new Float32Array(6);
@@ -144,6 +145,17 @@ export class JumperVisual {
     this.handPcMesh.visible = false;
     this.rightElbow.add(this.handPcMesh);
 
+    // BASE Stashbag (carried in right hand after packing canopy post-landing)
+    this.stashBagMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.16, 0.42, 10),
+      new THREE.MeshStandardMaterial({ color: 0x16386b, roughness: 0.78 })
+    );
+    this.stashBagMesh.position.set(0.02, -0.36, -0.04);
+    this.stashBagMesh.rotation.x = Math.PI * 0.45;
+    this.stashBagMesh.castShadow = true;
+    this.stashBagMesh.visible = false;
+    this.rightElbow.add(this.stashBagMesh);
+
     this.root.add(this.bodyPivot);
     scene.add(this.root);
 
@@ -270,13 +282,21 @@ export class JumperVisual {
       if (snapshot.landingOutcome === 'CRASH') {
         this.bodyPivot.rotation.set(Math.PI * 0.48, 0.3, 0.4);
         this.bodyPivot.position.y = 0.22;
+      } else if (!snapshot.canopyPacked) {
+        // Packing canopy on the ground (~3s)
+        const packBob = Math.sin(timeSec * 6) * 0.12;
+        this.bodyPivot.rotation.set(0.45, 0, 0);
+        this.leftLeg.rotation.set(-0.35, 0, 0);
+        this.rightLeg.rotation.set(-0.35, 0, 0);
+        this.leftArm.rotation.set(-0.8 + packBob, 0, -0.15);
+        this.rightArm.rotation.set(-0.8 - packBob, 0, 0.15);
       } else {
         const speed = Math.hypot(snapshot.velocity.x, snapshot.velocity.z);
         const walkSwing = speed > 0.1 ? Math.sin(timeSec * 10) * 0.52 : 0;
         this.leftLeg.rotation.set(walkSwing, 0, 0);
         this.rightLeg.rotation.set(-walkSwing, 0, 0);
         this.leftArm.rotation.set(-walkSwing * 0.7, 0, -0.08);
-        this.rightArm.rotation.set(walkSwing * 0.7, 0, 0.08);
+        this.rightArm.rotation.set(walkSwing * 0.35, 0, 0.12);
       }
     }
 
@@ -286,9 +306,12 @@ export class JumperVisual {
     // Hand-held PC visibility (or grabbed from BOC)
     this.handPcMesh.visible = snapshot.handOnPc && !snapshot.pcDeployed;
 
-    // Deployed 46" PC & 2.7m bridle
-    this.deployedPcGroup.visible = snapshot.pcDeployed;
-    this.bridleLine.visible = snapshot.pcDeployed;
+    // Stashbag visible in right hand once canopy is packed post-landing
+    this.stashBagMesh.visible = snapshot.canopyPacked;
+
+    // Deployed 46" PC & 2.7m bridle (hide once packed into stashbag)
+    this.deployedPcGroup.visible = snapshot.pcDeployed && !snapshot.canopyPacked;
+    this.bridleLine.visible = snapshot.pcDeployed && !snapshot.canopyPacked;
 
     if (snapshot.pcDeployed) {
       this.deployedPcGroup.position.set(snapshot.pcPosition.x, snapshot.pcPosition.y, snapshot.pcPosition.z);

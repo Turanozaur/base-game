@@ -70,6 +70,8 @@ export class BaseJumpSimulation {
   private inflationProgress = 0;
   private sliderProgress = 0; // 0 = at canopy, 1 = down at risers
   private collapseProgress = 0;
+  private packTimer = 0;
+  private canopyPacked = false;
   private togglesUnstowed = false;
 
   private leftToggleDeflection = 0;
@@ -143,6 +145,8 @@ export class BaseJumpSimulation {
     this.inflationProgress = 0;
     this.sliderProgress = this.rigConfig.sliderConfig === 'slider-off' ? 1 : 0;
     this.collapseProgress = 0;
+    this.packTimer = 0;
+    this.canopyPacked = false;
     this.togglesUnstowed = false;
     this.leftToggleDeflection = 0;
     this.rightToggleDeflection = 0;
@@ -275,13 +279,13 @@ export class BaseJumpSimulation {
     const speed = length(airVel);
     const fwd = this.forwardXZ(this.headingRad);
 
-    // Tracking & head-down aerodynamics:
-    // Moderate pitch (-0.5..-0.9) = tracking (glide + lift); steep head-down (<-1.1) = low drag, fast vertical drop!
+    // Realistic freefall drag: belly-to-earth terminal velocity ~54 m/s (reached ~10-12s)
+    // From 109m with no parachute, impact occurs in ~4.9-5.1s!
     const headDownFactor = clamp((-this.pitchRad - 1.0) / 1.15, 0, 1);
-    const trackAmount = clamp(-this.pitchRad / 0.85, -0.3, 1.0) * (1 - headDownFactor * 0.7);
-    const cd = (1.05 - trackAmount * 0.36) * (1 - headDownFactor * 0.42);
-    const cl = Math.max(0, trackAmount) * 0.52;
-    const area = 0.72;
+    const trackAmount = clamp((-this.pitchRad - 0.3) / 0.65, 0, 1) * (1 - headDownFactor * 0.7);
+    const cd = (0.78 - trackAmount * 0.24) * (1 - headDownFactor * 0.38);
+    const cl = trackAmount * 0.42;
+    const area = 0.62;
     const q = 0.5 * AIR_DENSITY * speed * speed * area;
 
     if (speed > 0.1) {
@@ -646,45 +650,59 @@ export class BaseJumpSimulation {
   }
 
   private stepPostLanding(dt: number, input: ControlInput): void {
-    // Canopy deflates and falls like a cloth onto the steppe behind/beside jumper
-    this.collapseProgress = clamp(this.collapseProgress + dt * 0.45, 0, 1);
+    // Canopy deflates and falls like a cloth onto the steppe / or hangs on tower if crashed there
+    this.collapseProgress = clamp(this.collapseProgress + dt * 0.6, 0, 1);
 
     if (this.phase === 'LANDED') {
-      // Allow walking around the steppe (up to 120m radius) to inspect the antenna or Nissan Tiida
-      const fwd = this.forwardXZ(input.aimYaw);
-      const right = this.rightXZ(input.aimYaw);
-      const moveDir = add(scale(fwd, input.moveY), scale(right, input.moveX));
-      const moveLen = length(moveDir);
-      const normMove = moveLen > 1 ? scale(moveDir, 1 / moveLen) : moveDir;
-      const walkSpeed = 3.2;
-
-      this.velocity = {
-        x: normMove.x * walkSpeed,
-        y: 0,
-        z: normMove.z * walkSpeed,
-      };
-      this.position.x = clamp(this.position.x + this.velocity.x * dt, -120, 120);
-      this.position.z = clamp(this.position.z + this.velocity.z * dt, -120, 120);
-      this.position.y = 0;
-
-      if (moveLen > 0.08) {
-        this.headingRad = lerpAngleRad(this.headingRad, Math.atan2(-normMove.x, -normMove.z), dt * 10);
+      this.packTimer += dt;
+      if (this.packTimer >= 3.0) {
+        this.canopyPacked = true;
       }
+
+      if (this.canopyPacked) {
+        // After packing canopy into stashbag (~3s), allow walking around the steppe (up to 120m radius)
+        const fwd = this.forwardXZ(input.aimYaw);
+        const right = this.rightXZ(input.aimYaw);
+        const moveDir = add(scale(fwd, input.moveY), scale(right, input.moveX));
+        const moveLen = length(moveDir);
+        const normMove = moveLen > 1 ? scale(moveDir, 1 / moveLen) : moveDir;
+        const walkSpeed = 3.2;
+
+        this.velocity = {
+          x: normMove.x * walkSpeed,
+          y: 0,
+          z: normMove.z * walkSpeed,
+        };
+        this.position.x = clamp(this.position.x + this.velocity.x * dt, -120, 120);
+        this.position.z = clamp(this.position.z + this.velocity.z * dt, -120, 120);
+        this.position.y = 0;
+
+        if (moveLen > 0.08) {
+          this.headingRad = lerpAngleRad(this.headingRad, Math.atan2(-normMove.x, -normMove.z), dt * 10);
+        }
+      } else {
+        // Packing canopy for ~3s at landing spot
+        this.velocity = vec3(0, 0, 0);
+        this.canopyPosition.x = lerp(this.canopyPosition.x, this.position.x, dt * 1.1);
+        this.canopyPosition.z = lerp(this.canopyPosition.z, this.position.z, dt * 1.1);
+      }
+
       this.pitchRad = lerp(this.pitchRad, 0, dt * 8);
       this.rollRad = lerp(this.rollRad, 0, dt * 8);
     } else {
-      // CRASHED: stay down, slide to a stop
+      // CRASHED: stay where impact occurred (on ground or hung up on antenna!)
       this.velocity = scale(this.velocity, Math.max(0, 1 - dt * 5));
     }
 
-    // Canopy settles onto the ground where it fell
+    // Canopy settles relative to jumper's impact altitude (not falling to y=0 if hung up on antenna!)
     const fwdC = this.forwardXZ(this.canopyHeadingRad);
+    const settleY = this.position.y > 0.8 ? this.position.y + 1.4 : 0.22;
     if (this.collapseProgress < 0.99) {
-      this.canopyPosition.y = lerp(this.canopyPosition.y, 0.22, dt * 1.8);
+      this.canopyPosition.y = lerp(this.canopyPosition.y, settleY, dt * 2.2);
       this.pcPosition = lerpVec3(
         this.pcPosition,
-        vec3(this.canopyPosition.x - fwdC.x * 1.4, 0.12, this.canopyPosition.z - fwdC.z * 1.4),
-        dt * 1.8
+        vec3(this.canopyPosition.x - fwdC.x * 1.4, Math.max(0.12, settleY - 0.1), this.canopyPosition.z - fwdC.z * 1.4),
+        dt * 2.2
       );
     }
   }
@@ -754,6 +772,7 @@ export class BaseJumpSimulation {
       inflationProgress: this.inflationProgress,
       sliderProgress: this.sliderProgress,
       collapseProgress: this.collapseProgress,
+      canopyPacked: this.canopyPacked,
       pcPosition: { ...this.pcPosition },
       pcDeployed: this.pcDeployed,
       handOnPc: this.handOnPc,

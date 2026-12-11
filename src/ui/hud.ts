@@ -353,14 +353,17 @@ export class GameHud {
         this.touchActionBtn.textContent = 'FLARE';
       } else {
         // LANDED / CRASHED
-        this.badgeEl.textContent = snapshot.landingOutcome;
+        this.badgeEl.textContent =
+          snapshot.phase === 'LANDED' && !snapshot.canopyPacked ? 'PACKING...' : snapshot.landingOutcome;
         this.badgeEl.classList.add(snapshot.landingOutcome === 'CRASH' ? 'warning' : 'ok');
         this.hintEl.textContent =
           snapshot.phase === 'LANDED'
-            ? 'WASD: Walk around steppe • R: Jump again'
-            : 'Crashed • Press R to jump again';
+            ? snapshot.canopyPacked
+              ? 'WASD: Walk around steppe • R: Jump again'
+              : 'Packing canopy into stashbag...'
+            : 'WASTED • Press R to jump again';
 
-        if (!this.postLandingShown && (snapshot.landingOutcome === 'CRASH' || snapshot.collapseProgress >= 0.72)) {
+        if (!this.postLandingShown && (snapshot.landingOutcome === 'CRASH' || snapshot.canopyPacked)) {
           this.postLandingShown = true;
           this.postLandingEl.classList.remove('hidden');
           this.postLandingEl.classList.toggle('wasted', snapshot.landingOutcome === 'CRASH');
