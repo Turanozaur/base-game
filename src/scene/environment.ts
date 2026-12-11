@@ -1,0 +1,590 @@
+import * as THREE from 'three';
+import {
+  ANTENNA_HEIGHT_M,
+  PLATFORM_HALF_X_M,
+  PLATFORM_HALF_Z_M,
+  getTowerHalfWidthAtY,
+} from '../physics';
+
+export interface EnvironmentRefs {
+  windsockGround: THREE.Group;
+  beaconLights: THREE.Mesh[];
+}
+
+function createSteppeGroundTexture(): THREE.CanvasTexture {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Base dry Almaty steppe earth
+  ctx.fillStyle = '#5c4e3c';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle patchy dry grass & soil variation
+  for (let i = 0; i < 6500; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = 2 + Math.random() * 10;
+    const shade = Math.random();
+    if (shade < 0.35) {
+      ctx.fillStyle = 'rgba(72, 60, 44, 0.35)';
+    } else if (shade < 0.7) {
+      ctx.fillStyle = 'rgba(115, 96, 68, 0.25)';
+    } else {
+      ctx.fillStyle = 'rgba(138, 118, 82, 0.18)';
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Dirt tire tracks / steppe roads (inspired by reference photos)
+  ctx.strokeStyle = 'rgba(135, 116, 92, 0.45)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.52);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.46, size, size * 0.55);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.535);
+  ctx.quadraticCurveTo(size * 0.48, size * 0.475, size, size * 0.565);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(125, 108, 84, 0.35)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(size * 0.35, 0);
+  ctx.quadraticCurveTo(size * 0.52, size * 0.5, size * 0.62, size);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createWindsock(): THREE.Group {
+  const group = new THREE.Group();
+
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.03, 0.04, 3.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.6, roughness: 0.4 })
+  );
+  pole.position.y = 1.6;
+  pole.castShadow = true;
+  group.add(pole);
+
+  const sockPivot = new THREE.Group();
+  sockPivot.position.y = 3.1;
+  sockPivot.name = 'sockPivot';
+
+  // Orange & white striped cone
+  const sockGeo = new THREE.CylinderGeometry(0.12, 0.32, 1.5, 12, 1, true);
+  sockGeo.rotateX(Math.PI / 2);
+  sockGeo.translate(0, 0, 0.75);
+  const sockMat = new THREE.MeshStandardMaterial({
+    color: 0xff5a1f,
+    side: THREE.DoubleSide,
+    roughness: 0.7,
+  });
+  const sock = new THREE.Mesh(sockGeo, sockMat);
+  sockPivot.add(sock);
+  group.add(sockPivot);
+
+  return group;
+}
+
+function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
+  const tower = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0x3b3e42,
+    metalness: 0.65,
+    roughness: 0.48,
+  });
+  const rustMat = new THREE.MeshStandardMaterial({
+    color: 0x4d4138,
+    metalness: 0.5,
+    roughness: 0.65,
+  });
+
+  // 4 tapered corner legs (built per tier for smooth concave flare)
+  const legCorners: [number, number][] = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ];
+
+  const addBeam = (p1: THREE.Vector3, p2: THREE.Vector3, radius: number, mat: THREE.Material) => {
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const len = dir.length();
+    if (len < 0.01) return;
+    const geo = new THREE.CylinderGeometry(radius, radius, len, 6);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(p1).addScaledVector(dir, 0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    tower.add(mesh);
+  };
+
+  // Horizontal tiers + X-braces (stepped along curved taper)
+  const tiers = 22;
+  for (let i = 0; i < tiers; i++) {
+    const y0 = (i / tiers) * ANTENNA_HEIGHT_M;
+    const y1 = ((i + 1) / tiers) * ANTENNA_HEIGHT_M;
+    const hw0 = getTowerHalfWidthAtY(y0);
+    const hw1 = getTowerHalfWidthAtY(y1);
+
+    for (let side = 0; side < 4; side++) {
+      const [ax, az] = legCorners[side];
+      const [bx, bz] = legCorners[(side + 1) % 4];
+
+      const a0 = new THREE.Vector3(ax * hw0, y0, az * hw0);
+      const b0 = new THREE.Vector3(bx * hw0, y0, bz * hw0);
+      const a1 = new THREE.Vector3(ax * hw1, y1, az * hw1);
+      const b1 = new THREE.Vector3(bx * hw1, y1, bz * hw1);
+
+      // Corner leg segment (follows curved taper cleanly!)
+      addBeam(a0, a1, 0.14 - (i / tiers) * 0.05, steelMat);
+      // Horizontal ring at y1
+      addBeam(a1, b1, 0.065, steelMat);
+      // X-braces
+      addBeam(a0, b1, 0.048, rustMat);
+      addBeam(b0, a1, 0.048, rustMat);
+    }
+  }
+
+  // Vertical climbing ladder up the center of the mast (0m -> 109m)
+  const ladderZ = 0.25;
+  const ladderHalfW = 0.24;
+  addBeam(
+    new THREE.Vector3(-ladderHalfW, 0, ladderZ),
+    new THREE.Vector3(-ladderHalfW, ANTENNA_HEIGHT_M, ladderZ),
+    0.025,
+    steelMat
+  );
+  addBeam(
+    new THREE.Vector3(ladderHalfW, 0, ladderZ),
+    new THREE.Vector3(ladderHalfW, ANTENNA_HEIGHT_M, ladderZ),
+    0.025,
+    steelMat
+  );
+
+  // Instanced ladder rungs every 0.42m
+  const rungCount = Math.floor(ANTENNA_HEIGHT_M / 0.42);
+  const rungGeo = new THREE.CylinderGeometry(0.015, 0.015, ladderHalfW * 2, 6);
+  rungGeo.rotateZ(Math.PI / 2);
+  const rungs = new THREE.InstancedMesh(rungGeo, steelMat, rungCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < rungCount; i++) {
+    dummy.position.set(0, 0.4 + i * 0.42, ladderZ);
+    dummy.updateMatrix();
+    rungs.setMatrixAt(i, dummy.matrix);
+  }
+  rungs.instanceMatrix.needsUpdate = true;
+  tower.add(rungs);
+
+  // Walkable T-shaped top platform at y = 109m with a ladder hatch opening at (0, z=0.25)
+  const platW = PLATFORM_HALF_X_M * 2;
+  const platD = PLATFORM_HALF_Z_M * 2;
+  const deckMat = new THREE.MeshStandardMaterial({
+    color: 0x35373a,
+    metalness: 0.55,
+    roughness: 0.7,
+  });
+
+  const hatchX = 0;
+  const hatchZ = 0.25;
+  const hatchHalfW = 0.36;
+  const hatchHalfD = 0.34;
+
+  const addDeckSlab = (xMin: number, xMax: number, zMin: number, zMax: number) => {
+    const w = xMax - xMin;
+    const d = zMax - zMin;
+    if (w <= 0.01 || d <= 0.01) return;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.18, d), deckMat);
+    slab.position.set((xMin + xMax) * 0.5, ANTENNA_HEIGHT_M - 0.09, (zMin + zMax) * 0.5);
+    slab.receiveShadow = true;
+    slab.castShadow = true;
+    tower.add(slab);
+  };
+
+  // Left & right full-depth wings
+  addDeckSlab(-platW * 0.5, hatchX - hatchHalfW, -platD * 0.5, platD * 0.5);
+  addDeckSlab(hatchX + hatchHalfW, platW * 0.5, -platD * 0.5, platD * 0.5);
+  // Strips in front of & behind the ladder hatch
+  addDeckSlab(hatchX - hatchHalfW, hatchX + hatchHalfW, -platD * 0.5, hatchZ - hatchHalfD);
+  addDeckSlab(hatchX - hatchHalfW, hatchX + hatchHalfW, hatchZ + hatchHalfD, platD * 0.5);
+
+  // Hatch rim frame
+  addBeam(
+    new THREE.Vector3(hatchX - hatchHalfW, ANTENNA_HEIGHT_M + 0.02, hatchZ - hatchHalfD),
+    new THREE.Vector3(hatchX + hatchHalfW, ANTENNA_HEIGHT_M + 0.02, hatchZ - hatchHalfD),
+    0.02,
+    steelMat
+  );
+  addBeam(
+    new THREE.Vector3(hatchX - hatchHalfW, ANTENNA_HEIGHT_M + 0.02, hatchZ + hatchHalfD),
+    new THREE.Vector3(hatchX + hatchHalfW, ANTENNA_HEIGHT_M + 0.02, hatchZ + hatchHalfD),
+    0.02,
+    steelMat
+  );
+
+  // Two ~19cm horizontal support pipes running lengthwise underneath & protruding ~18cm past ends
+  for (const sz of [-1, 1]) {
+    const pz = sz * (PLATFORM_HALF_Z_M + 0.06);
+    addBeam(
+      new THREE.Vector3(-(PLATFORM_HALF_X_M + 0.18), ANTENNA_HEIGHT_M - 0.22, pz),
+      new THREE.Vector3(PLATFORM_HALF_X_M + 0.18, ANTENNA_HEIGHT_M - 0.22, pz),
+      0.095,
+      steelMat
+    );
+  }
+
+  // Guardrails around T-platform (height 1.05m)
+  const railH = 1.05;
+  const rx = PLATFORM_HALF_X_M;
+  const rz = PLATFORM_HALF_Z_M;
+  const railCorners: [number, number][] = [
+    [-rx, -rz],
+    [rx, -rz],
+    [rx, rz],
+    [-rx, rz],
+  ];
+
+  // Intermediate posts along the 6m length
+  for (const px of [-rx * 0.35, rx * 0.35]) {
+    for (const pz of [-rz, rz]) {
+      addBeam(
+        new THREE.Vector3(px, ANTENNA_HEIGHT_M, pz),
+        new THREE.Vector3(px, ANTENNA_HEIGHT_M + railH, pz),
+        0.032,
+        steelMat
+      );
+    }
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const [x1, z1] = railCorners[i];
+    const [x2, z2] = railCorners[(i + 1) % 4];
+    addBeam(
+      new THREE.Vector3(x1, ANTENNA_HEIGHT_M, z1),
+      new THREE.Vector3(x1, ANTENNA_HEIGHT_M + railH, z1),
+      0.04,
+      steelMat
+    );
+    addBeam(
+      new THREE.Vector3(x1, ANTENNA_HEIGHT_M + railH, z1),
+      new THREE.Vector3(x2, ANTENNA_HEIGHT_M + railH, z2),
+      0.035,
+      steelMat
+    );
+    addBeam(
+      new THREE.Vector3(x1, ANTENNA_HEIGHT_M + railH * 0.5, z1),
+      new THREE.Vector3(x2, ANTENNA_HEIGHT_M + railH * 0.5, z2),
+      0.025,
+      steelMat
+    );
+    addBeam(
+      new THREE.Vector3(x1, ANTENNA_HEIGHT_M, z1),
+      new THREE.Vector3(x2, ANTENNA_HEIGHT_M + railH, z2),
+      0.02,
+      rustMat
+    );
+  }
+
+  // Four smaller red aviation obstruction lights at the 4 corners of the platform
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: 0xff1e1e,
+    emissive: 0xff1100,
+    emissiveIntensity: 2.2,
+    roughness: 0.2,
+  });
+  const beaconPositions: [number, number][] = [
+    [-rx, -rz],
+    [rx, -rz],
+    [rx, rz],
+    [-rx, rz],
+  ];
+  for (const [bx, bz] of beaconPositions) {
+    addBeam(
+      new THREE.Vector3(bx, ANTENNA_HEIGHT_M + railH, bz),
+      new THREE.Vector3(bx, ANTENNA_HEIGHT_M + railH + 0.22, bz),
+      0.02,
+      steelMat
+    );
+    const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.065, 0.12, 10), beaconMat.clone());
+    bulb.position.set(bx, ANTENNA_HEIGHT_M + railH + 0.28, bz);
+    tower.add(bulb);
+    beaconLights.push(bulb);
+  }
+
+  // Compound concrete base & perimeter around wide tower foot
+  const basePad = new THREE.Mesh(
+    new THREE.BoxGeometry(25.0, 0.24, 25.0),
+    new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 0.9 })
+  );
+  basePad.position.y = 0.12;
+  basePad.receiveShadow = true;
+  tower.add(basePad);
+
+  // Small equipment shack next to tower base
+  const shack = new THREE.Mesh(
+    new THREE.BoxGeometry(3.6, 2.5, 2.8),
+    new THREE.MeshStandardMaterial({ color: 0x6b675f, roughness: 0.88 })
+  );
+  shack.position.set(-16, 1.25, -4);
+  shack.castShadow = true;
+  shack.receiveShadow = true;
+  tower.add(shack);
+
+  return tower;
+}
+
+export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
+  // Golden-hour steppe sky & atmospheric fog (GTA SA/IV sunset vibe)
+  scene.background = new THREE.Color(0xc89b6e);
+  scene.fog = new THREE.FogExp2(0xcfa57c, 0.00145);
+
+  // Sky dome gradient
+  const skyGeo = new THREE.SphereGeometry(1800, 24, 16);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      topColor: { value: new THREE.Color(0x3a6b9c) },
+      midColor: { value: new THREE.Color(0x9fb8cc) },
+      horizonColor: { value: new THREE.Color(0xf0b575) },
+    },
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 topColor;
+      uniform vec3 midColor;
+      uniform vec3 horizonColor;
+      varying vec3 vWorldPos;
+      void main() {
+        float h = normalize(vWorldPos).y;
+        vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.22, max(h, 0.0)));
+        col = mix(col, topColor, smoothstep(0.22, 0.75, max(h, 0.0)));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+  // Directional golden-hour sunlight
+  const hemi = new THREE.HemisphereLight(0xaac7e6, 0x6e553b, 0.75);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight(0xffdfb0, 2.2);
+  sun.position.set(160, 120, -140);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 20;
+  sun.shadow.camera.far = 550;
+  const d = 140;
+  sun.shadow.camera.left = -d;
+  sun.shadow.camera.right = d;
+  sun.shadow.camera.top = d;
+  sun.shadow.camera.bottom = -d;
+  sun.shadow.bias = -0.0005;
+  scene.add(sun);
+
+  // Steppe ground
+  const groundTex = createSteppeGroundTexture();
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(2400, 2400),
+    new THREE.MeshStandardMaterial({
+      map: groundTex,
+      roughness: 0.95,
+      metalness: 0.0,
+    })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Distant mountain ridge silhouette on the horizon (Almaty vibe)
+  const ridgePoints = 64;
+  const ridgeGeo = new THREE.CylinderGeometry(980, 1020, 95, ridgePoints, 1, true);
+  const posAttr = ridgeGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const y = posAttr.getY(i);
+    if (y > 0) {
+      const x = posAttr.getX(i);
+      const z = posAttr.getZ(i);
+      const ang = Math.atan2(z, x);
+      // Higher peaks on South/East horizon
+      const peak =
+        Math.sin(ang * 3) * 28 +
+        Math.cos(ang * 7) * 16 +
+        Math.sin(ang * 13) * 8 +
+        (z > 0 ? 35 : -12);
+      posAttr.setY(i, Math.max(4, 32 + peak));
+    } else {
+      posAttr.setY(i, -5);
+    }
+  }
+  ridgeGeo.computeVertexNormals();
+  const ridge = new THREE.Mesh(
+    ridgeGeo,
+    new THREE.MeshStandardMaterial({
+      color: 0x6b6c7a,
+      roughness: 1,
+      side: THREE.BackSide,
+    })
+  );
+  scene.add(ridge);
+
+  // Landing Zone (LZ) target ring at ~55m South (+Z)
+  const lzRing = new THREE.Mesh(
+    new THREE.RingGeometry(4.5, 5.4, 32),
+    new THREE.MeshBasicMaterial({ color: 0xe6b84c, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+  );
+  lzRing.rotation.x = -Math.PI / 2;
+  lzRing.position.set(0, 0.04, 55);
+  scene.add(lzRing);
+
+  // 109m Antenna Tower
+  const beaconLights: THREE.Mesh[] = [];
+  const tower = createLatticeAntenna(beaconLights);
+  scene.add(tower);
+
+  // Windsock ONLY on the ground landing area
+  const windsockGround = createWindsock();
+  windsockGround.position.set(12, 0, 48);
+  scene.add(windsockGround);
+
+  // Black Nissan Tiida hatchback with closed sunroof parked near the LZ
+  const car = createBlackNissanTiida();
+  car.position.set(-14, 0, 52);
+  car.rotation.y = 0.55;
+  scene.add(car);
+
+  // Scattered low-poly steppe scrub bushes for ground scale
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0x5c5338, roughness: 0.95 });
+  const bushGeo = new THREE.DodecahedronGeometry(0.75, 0);
+  for (let i = 0; i < 65; i++) {
+    const ang = i * 2.39996; // golden angle
+    const dist = 16 + Math.sqrt(i) * 14;
+    const bx = Math.cos(ang) * dist;
+    const bz = Math.sin(ang) * dist;
+    const bush = new THREE.Mesh(bushGeo, bushMat);
+    const sc = 0.6 + (i % 5) * 0.28;
+    bush.scale.set(sc * 1.3, sc * 0.65, sc * 1.1);
+    bush.position.set(bx, sc * 0.25, bz);
+    bush.rotation.y = ang;
+    bush.receiveShadow = true;
+    scene.add(bush);
+  }
+
+  return {
+    windsockGround,
+    beaconLights,
+  };
+}
+
+function createBlackNissanTiida(): THREE.Group {
+  const car = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x121318,
+    metalness: 0.55,
+    roughness: 0.35,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x1a2430,
+    metalness: 0.85,
+    roughness: 0.12,
+  });
+  const sunroofMat = new THREE.MeshStandardMaterial({
+    color: 0x0d1218,
+    metalness: 0.9,
+    roughness: 0.08,
+  });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.88 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, metalness: 0.75, roughness: 0.3 });
+
+  // Lower body chassis (~4.2m long, 1.7m wide)
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.62, 4.15), bodyMat);
+  lower.position.y = 0.56;
+  lower.castShadow = true;
+  lower.receiveShadow = true;
+  car.add(lower);
+
+  // Hatchback cabin
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.58, 2.35), bodyMat);
+  cabin.position.set(0, 1.12, 0.28);
+  cabin.castShadow = true;
+  car.add(cabin);
+
+  // Sloped windshield & rear hatch glass
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.52, 0.06), glassMat);
+  windshield.position.set(0, 1.1, -0.92);
+  windshield.rotation.x = -0.68;
+  car.add(windshield);
+
+  const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.48, 0.06), glassMat);
+  rearGlass.position.set(0, 1.12, 1.48);
+  rearGlass.rotation.x = 0.52;
+  car.add(rearGlass);
+
+  // Side windows
+  const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.38, 1.95), glassMat);
+  sideWin.position.set(0, 1.14, 0.3);
+  car.add(sideWin);
+
+  // Closed sunroof on the roof
+  const sunroof = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.03, 0.58), sunroofMat);
+  sunroof.position.set(0, 1.415, -0.08);
+  car.add(sunroof);
+
+  // Headlights & taillights
+  const headlightMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffe4a8, emissiveIntensity: 0.45 });
+  const taillightMat = new THREE.MeshStandardMaterial({ color: 0xcc1818, emissive: 0x990000, emissiveIntensity: 0.35 });
+  for (const sx of [-0.62, 0.62]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.08), headlightMat);
+    hl.position.set(sx, 0.64, -2.06);
+    car.add(hl);
+
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.08), taillightMat);
+    tl.position.set(sx, 0.68, 2.06);
+    car.add(tl);
+  }
+
+  // 4 Wheels
+  const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.22, 14);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.23, 10);
+  rimGeo.rotateZ(Math.PI / 2);
+
+  for (const [wx, wz] of [
+    [-0.84, -1.25],
+    [0.84, -1.25],
+    [-0.84, 1.28],
+    [0.84, 1.28],
+  ]) {
+    const tire = new THREE.Mesh(wheelGeo, tireMat);
+    tire.position.set(wx, 0.31, wz);
+    tire.castShadow = true;
+    car.add(tire);
+
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.set(wx, 0.31, wz);
+    car.add(rim);
+  }
+
+  return car;
+}

@@ -1,0 +1,775 @@
+import {
+  add,
+  clamp,
+  dot,
+  length,
+  lerp,
+  lerpAngleRad,
+  lerpVec3,
+  normalize,
+  radToDeg,
+  scale,
+  sub,
+  vec3,
+  wrapAngleRad,
+  type Vec3,
+} from './math';
+import type {
+  ControlInput,
+  DeployState,
+  FlightPhase,
+  LandingOutcome,
+  PhysicsSnapshot,
+  RigConfig,
+  WindConfig,
+} from './types';
+import { ANTENNA_HEIGHT_M, getTowerHalfWidthAtY, WindField } from './wind';
+
+export const PLATFORM_HALF_X_M = 5.5; // 11.0m long T-platform
+export const PLATFORM_HALF_Z_M = 0.75; // 1.5m wide (flush with tower top)
+export const JUMPER_HEIGHT_M = 1.7;
+const GRAVITY = 9.81;
+const AIR_DENSITY = 1.15; // Slightly lower at ~700m Almaty steppe elevation
+const JUMPER_MASS_KG = 82;
+
+export class BaseJumpSimulation {
+  public readonly windField: WindField;
+  private rigConfig: RigConfig;
+
+  private phase: FlightPhase = 'PLATFORM';
+  private deployState: DeployState = 'PACKED';
+  private landingOutcome: LandingOutcome = 'NONE';
+
+  private position: Vec3 = vec3(0, ANTENNA_HEIGHT_M, 0);
+  private velocity: Vec3 = vec3(0, 0, 0);
+  private headingRad = 0; // 0 = -Z (North)
+  private pitchRad = 0; // + = head up / arch, - = head down / track
+  private rollRad = 0;
+
+  private simTime = 0;
+  private freefallTime = 0;
+  private canopyTime = 0;
+  private deployTimer = 0;
+  private actionHoldTimer = 0;
+  private handReachTimer = 0;
+  private autoPitchPending = false;
+  private handOnPc = false;
+  private waitingForJumpRelease = false;
+
+  private pcPosition: Vec3 = vec3(0, ANTENNA_HEIGHT_M, 0);
+  private pcVelocity: Vec3 = vec3(0, 0, 0);
+  private pcDeployed = false;
+
+  private canopyPosition: Vec3 = vec3(0, ANTENNA_HEIGHT_M, 0);
+  private canopyHeadingRad = 0;
+  private canopyPitchRad = 0;
+  private canopyRollRad = 0;
+  private offHeadingRad = 0;
+  private targetOffHeadingRad = 0;
+
+  private inflationProgress = 0;
+  private sliderProgress = 0; // 0 = at canopy, 1 = down at risers
+  private collapseProgress = 0;
+  private togglesUnstowed = false;
+
+  private leftToggleDeflection = 0;
+  private rightToggleDeflection = 0;
+  private frontRiserDeflection = 0;
+  private rearRiserDeflection = 0;
+  private stallLevel = 0;
+  private stallWarning = false;
+  private onPlatformEdge = false;
+
+  private lastWindSample = {
+    wind: vec3(0, 0, 0),
+    inShadow: false,
+    turbulence: 0,
+  };
+
+  constructor(rigConfig?: Partial<RigConfig>, windConfig?: Partial<WindConfig>) {
+    this.rigConfig = {
+      deploymentMethod: 'hand-held',
+      sliderConfig: 'slider-off',
+      pcSizeInches: 46,
+      bridleLengthM: 2.7,
+      ...rigConfig,
+    };
+    this.windField = new WindField({
+      baseSpeedMs: 4.5,
+      directionDeg: 0,
+      gustStrength: 1.0,
+      ...windConfig,
+    });
+    this.reset();
+  }
+
+  public setRigConfig(config: Partial<RigConfig>): void {
+    this.rigConfig = { ...this.rigConfig, ...config };
+    if (this.phase === 'PLATFORM') {
+      this.handOnPc = this.rigConfig.deploymentMethod === 'hand-held';
+    }
+  }
+
+  public getRigConfig(): RigConfig {
+    return { ...this.rigConfig };
+  }
+
+  public reset(): void {
+    this.phase = 'PLATFORM';
+    this.deployState = 'PACKED';
+    this.landingOutcome = 'NONE';
+    this.position = vec3(0, ANTENNA_HEIGHT_M, 0);
+    this.velocity = vec3(0, 0, 0);
+    this.headingRad = 0;
+    this.pitchRad = 0;
+    this.rollRad = 0;
+    this.freefallTime = 0;
+    this.canopyTime = 0;
+    this.deployTimer = 0;
+    this.actionHoldTimer = 0;
+    this.handReachTimer = 0;
+    this.autoPitchPending = false;
+    this.handOnPc = this.rigConfig.deploymentMethod === 'hand-held';
+    this.waitingForJumpRelease = false;
+    this.pcDeployed = false;
+    this.pcPosition = vec3(0, ANTENNA_HEIGHT_M, 0);
+    this.pcVelocity = vec3(0, 0, 0);
+    this.canopyPosition = vec3(0, ANTENNA_HEIGHT_M, 0);
+    this.canopyHeadingRad = 0;
+    this.canopyPitchRad = 0;
+    this.canopyRollRad = 0;
+    this.offHeadingRad = 0;
+    this.targetOffHeadingRad = 0;
+    this.inflationProgress = 0;
+    this.sliderProgress = this.rigConfig.sliderConfig === 'slider-off' ? 1 : 0;
+    this.collapseProgress = 0;
+    this.togglesUnstowed = false;
+    this.leftToggleDeflection = 0;
+    this.rightToggleDeflection = 0;
+    this.frontRiserDeflection = 0;
+    this.rearRiserDeflection = 0;
+    this.stallLevel = 0;
+    this.stallWarning = false;
+    this.onPlatformEdge = false;
+  }
+
+  public step(dt: number, input: ControlInput): void {
+    const safeDt = clamp(dt, 0.001, 0.05);
+    this.simTime += safeDt;
+    this.lastWindSample = this.windField.sample(this.position, this.simTime);
+
+    switch (this.phase) {
+      case 'PLATFORM':
+        this.stepPlatform(safeDt, input);
+        break;
+      case 'FREEFALL':
+        this.stepFreefall(safeDt, input);
+        break;
+      case 'DEPLOYING':
+        this.stepDeploying(safeDt);
+        break;
+      case 'CANOPY':
+        this.stepCanopy(safeDt, input);
+        break;
+      case 'LANDED':
+      case 'CRASHED':
+        this.stepPostLanding(safeDt, input);
+        break;
+    }
+  }
+
+  private forwardXZ(yaw: number): Vec3 {
+    return { x: -Math.sin(yaw), y: 0, z: -Math.cos(yaw) };
+  }
+
+  private rightXZ(yaw: number): Vec3 {
+    return { x: Math.cos(yaw), y: 0, z: -Math.sin(yaw) };
+  }
+
+  private stepPlatform(dt: number, input: ControlInput): void {
+    const fwd = this.forwardXZ(input.aimYaw);
+    const right = this.rightXZ(input.aimYaw);
+
+    const walkSpeed = 2.6;
+    const moveDir = add(scale(fwd, input.moveY), scale(right, input.moveX));
+    const moveLen = length(moveDir);
+    const normMove = moveLen > 1 ? scale(moveDir, 1 / moveLen) : moveDir;
+
+    this.position.x = clamp(
+      this.position.x + normMove.x * walkSpeed * dt,
+      -PLATFORM_HALF_X_M,
+      PLATFORM_HALF_X_M
+    );
+    this.position.z = clamp(
+      this.position.z + normMove.z * walkSpeed * dt,
+      -PLATFORM_HALF_Z_M,
+      PLATFORM_HALF_Z_M
+    );
+    this.position.y = ANTENNA_HEIGHT_M;
+    this.velocity = {
+      x: normMove.x * walkSpeed,
+      y: 0,
+      z: normMove.z * walkSpeed,
+    };
+    this.handOnPc = this.rigConfig.deploymentMethod === 'hand-held';
+
+    if (moveLen > 0.08) {
+      this.headingRad = Math.atan2(-normMove.x, -normMove.z);
+    } else {
+      this.headingRad = input.aimYaw;
+    }
+
+    const nearEdgeX = Math.abs(this.position.x) > PLATFORM_HALF_X_M - 0.55;
+    const nearEdgeZ = Math.abs(this.position.z) > PLATFORM_HALF_Z_M - 0.42;
+    this.onPlatformEdge = nearEdgeX || nearEdgeZ;
+
+    this.pcPosition = add(this.position, vec3(0, 1.0, 0));
+    this.canopyPosition = vec3(this.position.x, this.position.y + 1.0, this.position.z);
+
+    if (input.actionJustPressed && this.onPlatformEdge) {
+      // Push off from the platform edge in the direction the jumper is facing
+      const jumpDir = this.forwardXZ(this.headingRad);
+      const outX = nearEdgeX ? Math.sign(this.position.x) * 0.4 : 0;
+      const outZ = nearEdgeZ ? Math.sign(this.position.z) * 0.4 : 0;
+      const launchDir = normalize({
+        x: jumpDir.x + outX,
+        y: 0,
+        z: jumpDir.z + outZ,
+      });
+
+      const runSpeed = moveLen > 0.2 ? 1.4 : 0;
+      this.velocity = {
+        x: launchDir.x * (3.8 + runSpeed),
+        y: 0.45, // realistic step-off push over the rail (immediate gravity acceleration)
+        z: launchDir.z * (3.8 + runSpeed),
+      };
+      // Step slightly past rail so we don't immediately clip platform
+      this.position.x += launchDir.x * 0.55;
+      this.position.z += launchDir.z * 0.55;
+      this.position.y = ANTENNA_HEIGHT_M + 0.15;
+
+      this.pitchRad = -0.15; // slight forward pitch on exit
+      this.phase = 'FREEFALL';
+      this.freefallTime = 0;
+      this.actionHoldTimer = 0;
+      this.waitingForJumpRelease = input.actionHeld;
+      this.handOnPc = this.rigConfig.deploymentMethod === 'hand-held';
+    }
+  }
+
+  private stepFreefall(dt: number, input: ControlInput): void {
+    this.freefallTime += dt;
+
+    // Body attitude control: allow full head-down pitch-over (-2.15 rad ~ -123°) if pushing forward or failing to arch!
+    const naturalPitchTorque = -0.18; // slight natural forward tumble tendency on exit if not arching
+    this.pitchRad = clamp(
+      this.pitchRad + (naturalPitchTorque - input.moveY * 2.1) * dt,
+      -2.15,
+      0.75
+    );
+    this.rollRad = clamp(lerp(this.rollRad, -input.moveX * 0.72, dt * 5), -0.95, 0.95);
+    this.headingRad = wrapAngleRad(this.headingRad - input.moveX * 1.25 * dt);
+
+    // Relative airspeed
+    const airVel = sub(this.velocity, this.lastWindSample.wind);
+    const speed = length(airVel);
+    const fwd = this.forwardXZ(this.headingRad);
+
+    // Tracking & head-down aerodynamics:
+    // Moderate pitch (-0.5..-0.9) = tracking (glide + lift); steep head-down (<-1.1) = low drag, fast vertical drop!
+    const headDownFactor = clamp((-this.pitchRad - 1.0) / 1.15, 0, 1);
+    const trackAmount = clamp(-this.pitchRad / 0.85, -0.3, 1.0) * (1 - headDownFactor * 0.7);
+    const cd = (1.05 - trackAmount * 0.36) * (1 - headDownFactor * 0.42);
+    const cl = Math.max(0, trackAmount) * 0.52;
+    const area = 0.72;
+    const q = 0.5 * AIR_DENSITY * speed * speed * area;
+
+    if (speed > 0.1) {
+      const dragDir = scale(normalize(airVel), -1);
+      const dragForce = scale(dragDir, q * cd);
+      const liftForce = add(scale(fwd, q * cl * 0.85), vec3(0, q * cl * 0.45, 0));
+      const accel = add(scale(add(dragForce, liftForce), 1 / JUMPER_MASS_KG), vec3(0, -GRAVITY, 0));
+      this.velocity = add(this.velocity, scale(accel, dt));
+    } else {
+      this.velocity.y -= GRAVITY * dt;
+    }
+
+    this.position = add(this.position, scale(this.velocity, dt));
+    this.pcPosition = add(this.position, vec3(0, 0.9, 0));
+    this.canopyPosition = vec3(this.position.x, this.position.y + 0.9, this.position.z);
+
+    // Wait for the jump button to be released before listening for PC pitch input
+    if (this.waitingForJumpRelease) {
+      if (!input.actionHeld) {
+        this.waitingForJumpRelease = false;
+      }
+      this.checkCollisions();
+      return;
+    }
+
+    // Check deployment triggers
+    if (this.rigConfig.deploymentMethod === 'static-line') {
+      if (this.position.y <= ANTENNA_HEIGHT_M - 2.3 || this.freefallTime >= 0.75) {
+        this.beginDeployment('BRIDLE_STRETCH');
+      }
+    } else if (this.rigConfig.deploymentMethod === 'hand-held') {
+      this.handOnPc = true;
+      if (input.actionJustPressed) {
+        this.beginDeployment('PC_PITCH');
+      }
+    } else {
+      // BOC: quick tap = auto reach & throw; hold = reach & hold PC, release = pitch!
+      if (input.actionHeld) {
+        this.actionHoldTimer += dt;
+        if (this.actionHoldTimer > 0.1) {
+          this.deployState = 'HAND_REACH';
+          this.handOnPc = true;
+        }
+      }
+      if (input.actionJustReleased) {
+        if (this.deployState === 'HAND_REACH' || this.actionHoldTimer > 0.1) {
+          this.beginDeployment('PC_PITCH');
+        } else {
+          // Quick tap: start auto reach -> pitch
+          this.deployState = 'HAND_REACH';
+          this.handOnPc = true;
+          this.autoPitchPending = true;
+          this.handReachTimer = 0;
+        }
+      }
+      if (this.autoPitchPending) {
+        this.handReachTimer += dt;
+        if (this.handReachTimer >= 0.28) {
+          this.autoPitchPending = false;
+          this.beginDeployment('PC_PITCH');
+        }
+      }
+    }
+
+    this.checkCollisions();
+  }
+
+  private beginDeployment(initialState: DeployState): void {
+    this.phase = 'DEPLOYING';
+    this.deployState = initialState;
+    this.deployTimer = 0;
+    this.handOnPc = false;
+    this.pcDeployed = true;
+
+    const fwd = this.forwardXZ(this.headingRad);
+    const right = this.rightXZ(this.headingRad);
+    // Throw PC out to the right-back away from the burble
+    this.pcPosition = add(this.position, vec3(right.x * 0.4, 0.9, right.z * 0.4));
+    this.pcVelocity = add(
+      this.velocity,
+      vec3(right.x * 4.5 - fwd.x * 1.5, 2.2, right.z * 4.5 - fwd.z * 1.5)
+    );
+
+    // Calculate realistic off-heading based on body roll asymmetry & slider mode
+    const isSliderOff = this.rigConfig.sliderConfig === 'slider-off';
+    const rollAsym = this.rollRad * (isSliderOff ? 2.1 : 0.7);
+    const crossWind = dot(this.lastWindSample.wind, right);
+    const randomJitter = ((Math.sin(this.simTime * 37.3) + Math.cos(this.simTime * 19.1)) * 0.5) * (isSliderOff ? 0.55 : 0.18);
+    this.targetOffHeadingRad = clamp(rollAsym + crossWind * 0.03 + randomJitter, -Math.PI * 0.95, Math.PI * 0.95);
+    this.offHeadingRad = 0;
+    this.canopyHeadingRad = this.headingRad;
+    this.sliderProgress = isSliderOff ? 1 : 0;
+    this.inflationProgress = 0;
+  }
+
+  private stepDeploying(dt: number): void {
+    this.deployTimer += dt;
+    const isSliderOff = this.rigConfig.sliderConfig === 'slider-off';
+
+    // Airspeed at jumper drives how fast the 46" PC extracts bridle, lines, and inflates the canopy!
+    // Higher freefall delay = higher airspeed = faster extraction in seconds, larger vertical distance covered.
+    const jumperAirSpeed = length(sub(this.velocity, this.lastWindSample.wind));
+    const speedFactor = clamp(jumperAirSpeed / 22.0, 0.45, 2.0);
+
+    // Update PC drag relative to air
+    const pcAirVel = sub(this.pcVelocity, this.lastWindSample.wind);
+    const pcSpeed = length(pcAirVel);
+    if (pcSpeed > 0.05) {
+      const pcDrag = scale(normalize(pcAirVel), -0.5 * AIR_DENSITY * pcSpeed * pcSpeed * 1.05);
+      this.pcVelocity = add(this.pcVelocity, scale(pcDrag, dt / 0.75));
+    }
+    this.pcVelocity.y -= GRAVITY * 0.25 * dt;
+    this.pcPosition = add(this.pcPosition, scale(this.pcVelocity, dt));
+
+    const bridleMax = this.rigConfig.bridleLengthM;
+    const lineLength = 6.2; // ~4.75m lines/risers above shoulders + canopy height
+
+    if (this.deployState === 'PC_PITCH') {
+      const burbleDuration = 0.28 / clamp(speedFactor, 0.65, 1.6);
+      this.applyFreefallGravityAndDrag(dt, 1.0);
+      if (this.deployTimer >= burbleDuration) {
+        this.deployState = 'BRIDLE_STRETCH';
+        this.deployTimer = 0;
+      }
+    } else if (this.deployState === 'BRIDLE_STRETCH') {
+      this.applyFreefallGravityAndDrag(dt, 1.12);
+      const offset = sub(this.pcPosition, this.position);
+      const dist = length(offset);
+      if (dist > bridleMax) {
+        this.pcPosition = add(this.position, scale(normalize(offset), bridleMax));
+      }
+      const bridleDuration = 0.36 / speedFactor;
+      if (this.deployTimer >= bridleDuration) {
+        this.deployState = 'LINE_STRETCH';
+        this.deployTimer = 0;
+      }
+    } else if (this.deployState === 'LINE_STRETCH') {
+      // Lines extract out of tail pocket faster at higher airspeed (~0.3s high speed, ~0.75s sub-terminal)
+      const lineDuration = 0.45 / speedFactor;
+      const lineT = clamp(this.deployTimer / lineDuration, 0, 1);
+      this.applyFreefallGravityAndDrag(dt, 1.32);
+      this.canopyPosition = lerpVec3(
+        add(this.position, vec3(0, 1.2, 0)),
+        add(this.position, vec3(0, lineLength, 0)),
+        lineT
+      );
+      this.pcPosition = add(this.canopyPosition, vec3(0, bridleMax * 0.85, 0));
+      if (lineT >= 1) {
+        this.deployState = 'INFLATING';
+        this.deployTimer = 0;
+      }
+    } else if (this.deployState === 'INFLATING') {
+      // Slider-off snaps open almost instantaneously (~0.4-0.7s); slider-up stages (~2.4-3.6s)
+      const inflateDuration = isSliderOff
+        ? 0.55 / clamp(speedFactor, 0.7, 1.45)
+        : 3.1 / clamp(speedFactor, 0.75, 1.35);
+      const t = clamp(this.deployTimer / inflateDuration, 0, 1);
+      const popCurve = isSliderOff ? 1 - Math.pow(1 - t, 3) : Math.pow(t, 1.2);
+      this.inflationProgress = popCurve;
+
+      if (!isSliderOff) {
+        this.sliderProgress = clamp((t - 0.32) / 0.65, 0, 1);
+      } else {
+        this.sliderProgress = 1;
+      }
+
+      // Off-heading develops during inflation
+      this.offHeadingRad = lerp(0, this.targetOffHeadingRad, Math.pow(t, 0.7));
+      this.canopyHeadingRad = wrapAngleRad(this.headingRad + this.offHeadingRad);
+
+      // Decelerate vertical speed toward canopy trim (~4.5 m/s)
+      const targetSink = lerp(-this.velocity.y, 4.5, popCurve);
+      this.velocity.y = lerp(this.velocity.y, -Math.max(3.5, targetSink), clamp(dt * (isSliderOff ? 9.5 : 2.8), 0, 1));
+
+      // Forward drive builds as cells pressurize
+      const fwd = this.forwardXZ(this.canopyHeadingRad);
+      const targetHorizSpeed = lerp(2.0, 10.2, popCurve);
+      const targetVx = fwd.x * targetHorizSpeed + this.lastWindSample.wind.x;
+      const targetVz = fwd.z * targetHorizSpeed + this.lastWindSample.wind.z;
+      this.velocity.x = lerp(this.velocity.x, targetVx, dt * (isSliderOff ? 6.0 : 3.5));
+      this.velocity.z = lerp(this.velocity.z, targetVz, dt * (isSliderOff ? 6.0 : 3.5));
+
+      this.position = add(this.position, scale(this.velocity, dt));
+
+      // Body swings under canopy
+      this.pitchRad = lerp(this.pitchRad, isSliderOff ? 0.25 * Math.sin(t * Math.PI) : 0.08, dt * 5);
+      this.rollRad = lerp(this.rollRad, 0, dt * 5);
+      this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
+
+      this.canopyPosition = add(this.position, vec3(0, lineLength + 0.3, 0));
+      this.pcPosition = add(this.canopyPosition, vec3(-fwd.x * 0.8, bridleMax * 0.7, -fwd.z * 0.8));
+
+      // Toggles are active immediately upon opening
+      if (t >= 1) {
+        this.deployState = 'OPEN';
+        this.phase = 'CANOPY';
+        this.canopyTime = 0;
+        this.togglesUnstowed = true;
+      }
+    }
+
+    this.checkCollisions();
+  }
+
+  private applyFreefallGravityAndDrag(dt: number, dragMult: number): void {
+    const airVel = sub(this.velocity, this.lastWindSample.wind);
+    const speed = length(airVel);
+    if (speed > 0.1) {
+      const drag = scale(normalize(airVel), -0.5 * AIR_DENSITY * speed * speed * 0.75 * dragMult);
+      const accel = add(scale(drag, 1 / JUMPER_MASS_KG), vec3(0, -GRAVITY, 0));
+      this.velocity = add(this.velocity, scale(accel, dt));
+    } else {
+      this.velocity.y -= GRAVITY * dt;
+    }
+    this.position = add(this.position, scale(this.velocity, dt));
+    this.canopyPosition = add(this.position, vec3(0, 1.0, 0));
+  }
+
+  private stepCanopy(dt: number, input: ControlInput): void {
+    this.canopyTime += dt;
+    this.togglesUnstowed = true;
+
+    let leftBrake = Math.max(0, input.leftControl);
+    let rightBrake = Math.max(0, input.rightControl);
+    const frontLeft = Math.max(0, -input.leftControl);
+    const frontRight = Math.max(0, -input.rightControl);
+    const frontSym = (frontLeft + frontRight) * 0.5;
+    const frontTurn = frontRight - frontLeft; // >0 = turn right on right front riser
+
+    // Symmetrical flare / deep brakes (preserve differential if S + A/D braked turn is active)
+    if (input.flareControl > 0) {
+      if (leftBrake > rightBrake + 0.05) {
+        leftBrake = Math.max(leftBrake, 0.92);
+        rightBrake = Math.max(rightBrake, 0.52);
+      } else if (rightBrake > leftBrake + 0.05) {
+        rightBrake = Math.max(rightBrake, 0.92);
+        leftBrake = Math.max(leftBrake, 0.52);
+      } else {
+        leftBrake = Math.max(leftBrake, input.flareControl);
+        rightBrake = Math.max(rightBrake, input.flareControl);
+      }
+    }
+
+    this.leftToggleDeflection = lerp(this.leftToggleDeflection, leftBrake, dt * 10);
+    this.rightToggleDeflection = lerp(this.rightToggleDeflection, rightBrake, dt * 10);
+    this.frontRiserDeflection = lerp(this.frontRiserDeflection, frontSym, dt * 10);
+    this.rearRiserDeflection = 0;
+
+    const symBrake = (this.leftToggleDeflection + this.rightToggleDeflection) * 0.5;
+    const isBrakedTurn = symBrake > 0.45 && Math.abs(this.rightToggleDeflection - this.leftToggleDeflection) > 0.1;
+
+    // Flat braked turns (S+A/D) are slower & shallower; front-riser turns (W+A/D) are faster & steeper
+    const toggleTurn = (this.rightToggleDeflection - this.leftToggleDeflection) * (isBrakedTurn ? 0.65 : 1.0);
+    const frontRiserTurn = frontTurn * 1.65;
+    const turnInput = toggleTurn + frontRiserTurn;
+
+    // Canopy heading & bank
+    const maxTurnRate = 1.85; // rad/s
+    this.canopyHeadingRad = wrapAngleRad(this.canopyHeadingRad - turnInput * maxTurnRate * dt);
+    const bankScale = isBrakedTurn ? 0.25 : frontTurn !== 0 ? 0.68 : 0.55;
+    const targetRoll = clamp(turnInput * bankScale, -0.78, 0.78);
+    this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * 5.5);
+
+    // Relative airspeed vector
+    const airVel = sub(this.velocity, this.lastWindSample.wind);
+    const horizAir = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
+    const totalAirspeed = length(airVel);
+
+    // Deep stall physics: holding heavy brakes/flare for too long or at low airspeed stalls & collapses lift!
+    if (symBrake > 0.74 && (horizAir < 6.8 || symBrake > 0.88)) {
+      this.stallLevel = clamp(this.stallLevel + dt * (horizAir < 5.5 ? 1.45 : 0.75), 0, 1);
+    } else {
+      this.stallLevel = clamp(this.stallLevel - dt * 0.9, 0, 1);
+    }
+    const isStalled = this.stallLevel > 0.48;
+    this.stallWarning = isStalled || (symBrake > 0.68 && horizAir < 6.6 && this.position.y > 2.5);
+
+    const fwd = this.forwardXZ(this.canopyHeadingRad);
+    const right = this.rightXZ(this.canopyHeadingRad);
+    const bankMag = Math.abs(this.canopyRollRad);
+
+    // Equilibrium Angle-of-Attack aerodynamics:
+    const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
+    const effectiveAoA = clamp(glideAngleRad + symBrake * 0.25 - this.frontRiserDeflection * 0.22 - bankMag * 0.14, -0.3, 0.9);
+
+    const canopyArea = 21.5;
+    let cl = clamp(0.15 + effectiveAoA * 1.45, 0.05, 1.35);
+    let cd = 0.26 + symBrake * 0.48 + this.frontRiserDeflection * 0.06 + bankMag * 0.18;
+
+    if (isStalled) {
+      // Stalled canopy loses lift, stops flying forward, and drops hard!
+      const stallFactor = clamp((this.stallLevel - 0.4) / 0.6, 0, 1);
+      cl *= lerp(1.0, 0.16, stallFactor);
+      cd *= lerp(1.0, 1.75, stallFactor);
+    }
+
+    // Dynamic pressure
+    const q = 0.5 * AIR_DENSITY * totalAirspeed * totalAirspeed * canopyArea;
+    const airDir = totalAirspeed > 0.1 ? normalize(airVel) : vec3(0, -1, 0);
+
+    // Drag opposes airVel
+    const dragForce = scale(airDir, -q * cd);
+
+    // Lift is perpendicular to airDir in the vertical-forward plane, tilted by bank angle
+    // Using perpendicular lift instead of world +Y ensures headwinds don't launch the canopy upward
+    const perpUp = normalize({
+      x: -airDir.x * airDir.y,
+      y: Math.max(0.2, Math.sqrt(airDir.x * airDir.x + airDir.z * airDir.z)),
+      z: -airDir.z * airDir.y,
+    });
+    const bankedLiftDir = normalize({
+      x: perpUp.x * Math.cos(this.canopyRollRad) + right.x * Math.sin(this.canopyRollRad),
+      y: perpUp.y * Math.cos(this.canopyRollRad),
+      z: perpUp.z * Math.cos(this.canopyRollRad) + right.z * Math.sin(this.canopyRollRad),
+    });
+
+    // Cap vertical lift acceleration so steady-state flight never rockets upward
+    const rawLiftMag = q * cl;
+    const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.55);
+    const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
+
+    // Forward trim & turn-dive acceleration: turns and front risers dive faster!
+    const trimDrive = (1 - symBrake * 0.72 + this.frontRiserDeflection * 0.55 + bankMag * 0.38) * (isStalled ? 0.1 : 1.0);
+    const forwardThrust = scale(fwd, trimDrive * 335);
+
+    // Lateral keel damping (canopy tracks where it's pointed relative to air)
+    const sideAirSpeed = dot(airVel, right);
+    const sideDamping = scale(right, -sideAirSpeed * 135);
+
+    const liftForce = scale(bankedLiftDir, liftMag);
+    const netForce = add(add(dragForce, liftForce), add(forwardThrust, sideDamping));
+    const accel = add(scale(netForce, 1 / JUMPER_MASS_KG), vec3(0, -GRAVITY, 0));
+
+    this.velocity = add(this.velocity, scale(accel, dt));
+
+    // Prevent sustained upward climb (only allow brief flare/gust > 0, never sky-rocketing)
+    if (this.velocity.y > 0.6) {
+      this.velocity.y = lerp(this.velocity.y, 0.4, dt * 6);
+    }
+
+    const maxV = 32;
+    if (length(this.velocity) > maxV) {
+      this.velocity = scale(normalize(this.velocity), maxV);
+    }
+
+    this.position = add(this.position, scale(this.velocity, dt));
+
+    // Pitch visual: nose drops in turns and front risers, rises in flare
+    const targetPitch = isStalled
+      ? -0.35
+      : symBrake * 0.28 - this.frontRiserDeflection * 0.34 - bankMag * 0.22;
+    this.canopyPitchRad = lerp(this.canopyPitchRad, targetPitch, dt * 4.5);
+    this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
+    this.pitchRad = lerp(this.pitchRad, -this.canopyPitchRad * 0.5, dt * 5);
+    this.rollRad = lerp(this.rollRad, this.canopyRollRad * 0.75, dt * 5);
+
+    const lineHeight = 6.5;
+    this.canopyPosition = add(this.position, vec3(0, lineHeight, 0));
+    this.pcPosition = add(this.canopyPosition, vec3(-fwd.x * 0.6, 1.35, -fwd.z * 0.6));
+
+    this.checkCollisions();
+  }
+
+  private stepPostLanding(dt: number, input: ControlInput): void {
+    // Canopy deflates and falls like a cloth onto the steppe behind/beside jumper
+    this.collapseProgress = clamp(this.collapseProgress + dt * 0.45, 0, 1);
+
+    if (this.phase === 'LANDED') {
+      // Allow walking around the steppe (up to 120m radius) to inspect the antenna or Nissan Tiida
+      const fwd = this.forwardXZ(input.aimYaw);
+      const right = this.rightXZ(input.aimYaw);
+      const moveDir = add(scale(fwd, input.moveY), scale(right, input.moveX));
+      const moveLen = length(moveDir);
+      const normMove = moveLen > 1 ? scale(moveDir, 1 / moveLen) : moveDir;
+      const walkSpeed = 3.2;
+
+      this.velocity = {
+        x: normMove.x * walkSpeed,
+        y: 0,
+        z: normMove.z * walkSpeed,
+      };
+      this.position.x = clamp(this.position.x + this.velocity.x * dt, -120, 120);
+      this.position.z = clamp(this.position.z + this.velocity.z * dt, -120, 120);
+      this.position.y = 0;
+
+      if (moveLen > 0.08) {
+        this.headingRad = lerpAngleRad(this.headingRad, Math.atan2(-normMove.x, -normMove.z), dt * 10);
+      }
+      this.pitchRad = lerp(this.pitchRad, 0, dt * 8);
+      this.rollRad = lerp(this.rollRad, 0, dt * 8);
+    } else {
+      // CRASHED: stay down, slide to a stop
+      this.velocity = scale(this.velocity, Math.max(0, 1 - dt * 5));
+    }
+
+    // Canopy settles onto the ground where it fell
+    const fwdC = this.forwardXZ(this.canopyHeadingRad);
+    if (this.collapseProgress < 0.99) {
+      this.canopyPosition.y = lerp(this.canopyPosition.y, 0.22, dt * 1.8);
+      this.pcPosition = lerpVec3(
+        this.pcPosition,
+        vec3(this.canopyPosition.x - fwdC.x * 1.4, 0.12, this.canopyPosition.z - fwdC.z * 1.4),
+        dt * 1.8
+      );
+    }
+  }
+
+  private checkCollisions(): void {
+    // 1. Tower collision (y < ANTENNA_HEIGHT_M - 0.5)
+    if (this.position.y > 0.2 && this.position.y < ANTENNA_HEIGHT_M - 0.6) {
+      const halfW = getTowerHalfWidthAtY(this.position.y);
+      if (Math.abs(this.position.x) < halfW && Math.abs(this.position.z) < halfW) {
+        this.phase = 'CRASHED';
+        this.landingOutcome = 'CRASH';
+        this.deployState = 'COLLAPSED';
+        return;
+      }
+    }
+
+    // 2. Ground collision
+    if (this.position.y <= 0) {
+      this.position.y = 0;
+      const sinkRate = Math.max(0, -this.velocity.y);
+      const horizSpeed = Math.sqrt(this.velocity.x * this.velocity.x + this.velocity.z * this.velocity.z);
+
+      if (this.phase !== 'CANOPY' && this.deployState !== 'OPEN') {
+        // Hit ground before canopy opened
+        this.phase = 'CRASHED';
+        this.landingOutcome = 'CRASH';
+        this.deployState = 'COLLAPSED';
+      } else if (sinkRate <= 4.3 && horizSpeed <= 9.5) {
+        this.phase = 'LANDED';
+        this.landingOutcome = 'CLEAN';
+        this.deployState = 'COLLAPSED';
+      } else if (sinkRate <= 6.8 && horizSpeed <= 13.5) {
+        this.phase = 'LANDED';
+        this.landingOutcome = 'PLF';
+        this.deployState = 'COLLAPSED';
+      } else {
+        this.phase = 'CRASHED';
+        this.landingOutcome = 'CRASH';
+        this.deployState = 'COLLAPSED';
+      }
+    }
+  }
+
+  public getSnapshot(): PhysicsSnapshot {
+    const airVel = sub(this.velocity, this.lastWindSample.wind);
+    const horizAir = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
+    const groundSpeed = length(this.velocity);
+
+    return {
+      phase: this.phase,
+      deployState: this.deployState,
+      landingOutcome: this.landingOutcome,
+      position: { ...this.position },
+      velocity: { ...this.velocity },
+      airVelocity: airVel,
+      windAtJumper: { ...this.lastWindSample.wind },
+      inWindShadow: this.lastWindSample.inShadow,
+      turbulenceLevel: this.lastWindSample.turbulence,
+      headingRad: this.headingRad,
+      pitchRad: this.pitchRad,
+      rollRad: this.rollRad,
+      altitudeAGL: Math.max(0, this.position.y),
+      sinkRateMs: -this.velocity.y,
+      horizontalAirspeedMs: horizAir,
+      groundSpeedMs: groundSpeed,
+      togglesUnstowed: this.togglesUnstowed,
+      inflationProgress: this.inflationProgress,
+      sliderProgress: this.sliderProgress,
+      collapseProgress: this.collapseProgress,
+      pcPosition: { ...this.pcPosition },
+      pcDeployed: this.pcDeployed,
+      handOnPc: this.handOnPc,
+      canopyPosition: { ...this.canopyPosition },
+      canopyHeadingRad: this.canopyHeadingRad,
+      canopyPitchRad: this.canopyPitchRad,
+      canopyRollRad: this.canopyRollRad,
+      offHeadingDeg: radToDeg(this.offHeadingRad),
+      stallWarning: this.stallWarning,
+      freefallTime: this.freefallTime,
+      canopyTime: this.canopyTime,
+      leftToggleDeflection: this.leftToggleDeflection,
+      rightToggleDeflection: this.rightToggleDeflection,
+      frontRiserDeflection: this.frontRiserDeflection,
+      rearRiserDeflection: this.rearRiserDeflection,
+      onPlatformEdge: this.onPlatformEdge,
+    };
+  }
+}

@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import { clamp, lerp, type PhysicsSnapshot, type Vec3 } from '../physics';
+import { CanopyVisual } from './canopy';
+import { buildSteppeEnvironment, type EnvironmentRefs } from './environment';
+import { JumperVisual } from './jumper';
+import { WindParticles } from './windParticles';
+
+export class WorldScene {
+  public readonly renderer: THREE.WebGLRenderer;
+  public readonly scene: THREE.Scene;
+  public readonly camera: THREE.PerspectiveCamera;
+
+  private readonly env: EnvironmentRefs;
+  private readonly jumper: JumperVisual;
+  private readonly canopy: CanopyVisual;
+  private readonly windParticles: WindParticles;
+
+  // 3rd-person GTA-style orbit state
+  private camYaw = 0;
+  private camPitch = 0.28;
+  private camDist = 5.2;
+  private readonly camTarget = new THREE.Vector3(0, 110, 0);
+  private readonly camPos = new THREE.Vector3(0, 112, 5);
+
+  constructor(container: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    container.appendChild(this.renderer.domElement);
+
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(
+      62,
+      container.clientWidth / container.clientHeight,
+      0.15,
+      2500
+    );
+
+    this.env = buildSteppeEnvironment(this.scene);
+    this.jumper = new JumperVisual(this.scene);
+    this.canopy = new CanopyVisual(this.scene);
+    this.windParticles = new WindParticles();
+    this.scene.add(this.windParticles.points);
+
+    window.addEventListener('resize', () => this.onResize(container));
+  }
+
+  public getAimYaw(): number {
+    return this.camYaw;
+  }
+
+  public addOrbitDelta(deltaYaw: number, deltaPitch: number): void {
+    this.camYaw += deltaYaw;
+    this.camPitch = clamp(this.camPitch + deltaPitch, -0.45, 1.25);
+  }
+
+  public snapCameraBehind(headingRad: number): void {
+    this.camYaw = headingRad;
+    this.camPitch = 0.25;
+  }
+
+  private onResize(container: HTMLElement): void {
+    if (!container.clientWidth || !container.clientHeight) return;
+    this.camera.aspect = container.clientWidth / container.clientHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+  }
+
+  public update(
+    dt: number,
+    timeSec: number,
+    snapshot: PhysicsSnapshot,
+    showSlider: boolean,
+    isBocMode: boolean,
+    windBlowDir: Vec3,
+    windSpeed: number
+  ): void {
+    // Animate aviation obstruction beacons
+    const pulse = 1.4 + Math.sin(timeSec * 3.2) * 0.8;
+    for (const b of this.env.beaconLights) {
+      (b.material as THREE.MeshStandardMaterial).emissiveIntensity = pulse;
+    }
+
+    // Orient ground windsock into wind
+    const windAngle = Math.atan2(windBlowDir.x, windBlowDir.z);
+    const sockDroop = clamp(0.8 - windSpeed * 0.08, 0.05, 0.85);
+    const flutter = Math.sin(timeSec * (4 + windSpeed * 0.9)) * 0.06 * Math.min(1, windSpeed / 4);
+
+    const pivot = this.env.windsockGround.getObjectByName('sockPivot');
+    if (pivot) {
+      pivot.rotation.y = windAngle + flutter;
+      pivot.rotation.x = sockDroop;
+    }
+
+    // Update canopy & jumper
+    this.canopy.update(snapshot, showSlider);
+    const apexWorld = this.canopy.getApexWorldPosition();
+    this.jumper.update(snapshot, apexWorld, timeSec, isBocMode);
+
+    // Update wind dust particles
+    this.windParticles.update(dt, snapshot.position, snapshot.windAtJumper);
+
+    // 3rd-person GTA-style camera follow
+    const targetDist =
+      snapshot.phase === 'PLATFORM'
+        ? 4.6
+        : snapshot.phase === 'FREEFALL'
+          ? 5.8
+          : snapshot.phase === 'CANOPY' || snapshot.phase === 'DEPLOYING'
+            ? 10.6
+            : 6.8;
+
+    this.camDist = lerp(this.camDist, targetDist, dt * 4);
+
+    // Gently auto-follow canopy heading during flight unless user is orbiting
+    if (snapshot.phase === 'CANOPY') {
+      const diff = Math.atan2(
+        Math.sin(snapshot.canopyHeadingRad - this.camYaw),
+        Math.cos(snapshot.canopyHeadingRad - this.camYaw)
+      );
+      this.camYaw += diff * dt * 1.4;
+    }
+
+    const lookHeight = snapshot.phase === 'CANOPY' ? 3.2 : 1.15;
+    const desiredTarget = new THREE.Vector3(
+      snapshot.position.x,
+      snapshot.position.y + lookHeight,
+      snapshot.position.z
+    );
+    this.camTarget.lerp(desiredTarget, clamp(dt * 14, 0, 1));
+
+    const horizDist = Math.cos(this.camPitch) * this.camDist;
+    const vertDist = Math.sin(this.camPitch) * this.camDist;
+
+    const desiredPos = new THREE.Vector3(
+      this.camTarget.x + Math.sin(this.camYaw) * horizDist,
+      Math.max(0.6, this.camTarget.y + vertDist),
+      this.camTarget.z + Math.cos(this.camYaw) * horizDist
+    );
+    this.camPos.lerp(desiredPos, clamp(dt * 14, 0, 1));
+
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camTarget);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}

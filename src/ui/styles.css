@@ -1,0 +1,351 @@
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #141416;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+  color: #f3f1ea;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px;
+}
+
+.hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.telemetry-card {
+  background: rgba(14, 16, 20, 0.72);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 10px 14px;
+  min-width: 165px;
+  max-width: 45vw;
+}
+
+.telemetry-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.telemetry-label {
+  color: #a9abb3;
+  font-weight: 500;
+}
+
+.telemetry-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #fff;
+}
+
+.phase-badge {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: #e69d24;
+  color: #111;
+}
+
+.phase-badge.warning {
+  background: #e03c31;
+  color: #fff;
+}
+
+.phase-badge.ok {
+  background: #2ab866;
+  color: #111;
+}
+
+.setup-panel {
+  pointer-events: auto;
+  background: rgba(14, 16, 20, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  padding: 10px 12px;
+  width: min(230px, 46vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-panel.hidden {
+  display: none;
+}
+
+.setup-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f2c811;
+}
+
+.setup-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.setup-group label {
+  color: #bbbcc4;
+  display: flex;
+  justify-content: space-between;
+}
+
+.btn-row {
+  display: flex;
+  gap: 4px;
+}
+
+.seg-btn {
+  flex: 1;
+  padding: 5px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #ddd;
+  cursor: pointer;
+}
+
+.seg-btn.active {
+  background: #f2c811;
+  color: #111;
+  border-color: #f2c811;
+}
+
+.seg-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+input[type='range'] {
+  width: 100%;
+  accent-color: #f2c811;
+}
+
+.controls-hint {
+  align-self: center;
+  background: rgba(14, 16, 20, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: #d6d7de;
+  text-align: center;
+}
+
+.post-landing {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  background: rgba(14, 16, 20, 0.84);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  padding: 14px 24px;
+  text-align: center;
+  min-width: 240px;
+}
+
+.post-landing.hidden {
+  display: none;
+}
+
+.post-landing h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.post-landing.wasted {
+  top: 44%;
+  background: rgba(10, 8, 10, 0.72);
+  border-color: rgba(224, 60, 49, 0.45);
+  box-shadow: 0 0 60px rgba(180, 20, 20, 0.35);
+}
+
+.post-landing.wasted h2 {
+  font-size: 46px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #e03c31;
+  text-shadow:
+    0 3px 0 #111,
+    0 0 18px rgba(224, 60, 49, 0.65);
+  font-family: Impact, 'Arial Black', sans-serif;
+  margin-bottom: 6px;
+}
+
+.post-landing p {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #c2c4cc;
+}
+
+.primary-btn {
+  pointer-events: auto;
+  background: #f2c811;
+  color: #111;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.reset-corner-btn {
+  pointer-events: auto;
+  background: rgba(14, 16, 20, 0.72);
+  color: #f3f1ea;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Touch Controls */
+.touch-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+}
+
+.touch-layer.visible {
+  display: block;
+}
+
+.touch-stick-zone {
+  position: absolute;
+  left: 22px;
+  bottom: 24px;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  pointer-events: auto;
+}
+
+.touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  margin-top: -24px;
+  border-radius: 50%;
+  background: rgba(242, 200, 17, 0.85);
+}
+
+.touch-action-btn {
+  position: absolute;
+  right: 26px;
+  bottom: 34px;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: rgba(255, 94, 20, 0.86);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: auto;
+}
+
+.touch-action-btn.active {
+  transform: scale(0.94);
+  background: #ff3c00;
+}
+
+.touch-riser-slider {
+  position: absolute;
+  top: 22%;
+  bottom: 18%;
+  width: 64px;
+  border-radius: 14px;
+  background: rgba(14, 16, 20, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  pointer-events: auto;
+  display: none;
+}
+
+.touch-riser-slider.visible {
+  display: block;
+}
+
+.touch-riser-slider.left {
+  left: 16px;
+}
+
+.touch-riser-slider.right {
+  right: 16px;
+}
+
+.touch-riser-thumb {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 32%;
+  height: 38px;
+  margin-top: -19px;
+  border-radius: 8px;
+  background: #f2c811;
+  color: #111;
+  font-size: 10px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
