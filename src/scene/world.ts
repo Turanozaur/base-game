@@ -55,7 +55,7 @@ export class WorldScene {
 
   public addOrbitDelta(deltaYaw: number, deltaPitch: number): void {
     this.camYaw += deltaYaw;
-    this.camPitch = clamp(this.camPitch + deltaPitch, -0.45, 1.25);
+    this.camPitch = clamp(this.camPitch + deltaPitch, -1.25, 1.35);
   }
 
   public snapCameraBehind(headingRad: number): void {
@@ -136,15 +136,24 @@ export class WorldScene {
     const horizDist = Math.cos(this.camPitch) * this.camDist;
     const vertDist = Math.sin(this.camPitch) * this.camDist;
 
+    const rawPosY = this.camTarget.y + vertDist;
+    const clampedPosY = Math.max(0.42, rawPosY);
+
     const desiredPos = new THREE.Vector3(
       this.camTarget.x + Math.sin(this.camYaw) * horizDist,
-      Math.max(0.6, this.camTarget.y + vertDist),
+      clampedPosY,
       this.camTarget.z + Math.cos(this.camYaw) * horizDist
     );
     this.camPos.lerp(desiredPos, clamp(dt * 14, 0, 1));
 
+    // When looking upward from the ground, tilt lookAt upward instead of stopping at ground level
+    const lookTarget = this.camTarget.clone();
+    if (rawPosY < 0.42) {
+      lookTarget.y += (0.42 - rawPosY) * 1.45;
+    }
+
     this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camTarget);
+    this.camera.lookAt(lookTarget);
 
     this.renderer.render(this.scene, this.camera);
   }
