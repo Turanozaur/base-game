@@ -75,7 +75,6 @@ export class GameHud {
         </div>
 
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
-          <button class="reset-corner-btn" id="btn-reset-top">Reset (R)</button>
           <div class="setup-panel" id="setup-panel">
             <div class="setup-title">109m Antenna Rig</div>
             <div class="setup-group">
@@ -108,7 +107,7 @@ export class GameHud {
     this.postLandingEl.innerHTML = `
       <h2 id="post-title">CLEAN LANDING</h2>
       <p id="post-desc">Touchdown smooth.</p>
-      <button class="primary-btn" id="btn-jump-again">Jump Again (R)</button>
+      <button class="primary-btn" id="btn-jump-again">Jump Again</button>
     `;
     root.appendChild(this.postLandingEl);
 
@@ -152,7 +151,6 @@ export class GameHud {
     this.bindSetupControls(hud, initialRig);
     this.bindTouchControls();
 
-    hud.querySelector('#btn-reset-top')!.addEventListener('click', () => this.callbacks.onReset());
     this.postLandingEl.querySelector('#btn-jump-again')!.addEventListener('click', () => this.callbacks.onReset());
   }
 
@@ -359,9 +357,9 @@ export class GameHud {
         this.hintEl.textContent =
           snapshot.phase === 'LANDED'
             ? snapshot.canopyPacked
-              ? 'WASD: Walk around steppe • R: Jump again'
+              ? 'WASD: Walk around steppe'
               : 'Packing canopy into stashbag...'
-            : 'WASTED • Press R to jump again';
+            : 'WASTED';
 
         if (!this.postLandingShown && (snapshot.landingOutcome === 'CRASH' || snapshot.canopyPacked)) {
           this.postLandingShown = true;

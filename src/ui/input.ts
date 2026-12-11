@@ -20,8 +20,7 @@ export class InputManager {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly onOrbitDelta: (dyaw: number, dpitch: number) => void,
-    private readonly onReset: () => void
+    private readonly onOrbitDelta: (dyaw: number, dpitch: number) => void
   ) {
     this.isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     this.bindKeyboard();
@@ -33,9 +32,6 @@ export class InputManager {
       if (e.code === 'Space') {
         e.preventDefault();
         this.actionHeld = true;
-      }
-      if (e.code === 'KeyR') {
-        this.onReset();
       }
       this.keys.add(e.code);
     });

@@ -19,30 +19,30 @@ function createSteppeGroundTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Late-November frosty steppe: frozen earth + patchy snow/hoarfrost
-  ctx.fillStyle = '#6e6a64';
+  // Base dry rusty-brown Almaty steppe earth (no snow on ground)
+  ctx.fillStyle = '#5c4e3c';
   ctx.fillRect(0, 0, size, size);
 
-  // Patchy frost/snow & frozen steppe soil
-  for (let i = 0; i < 7500; i++) {
+  // Patchy dry rusty grass & soil variation
+  for (let i = 0; i < 6500; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const r = 3 + Math.random() * 14;
+    const r = 2 + Math.random() * 10;
     const shade = Math.random();
-    if (shade < 0.42) {
-      ctx.fillStyle = 'rgba(208, 218, 228, 0.34)'; // light snow / frost patch
-    } else if (shade < 0.72) {
-      ctx.fillStyle = 'rgba(72, 62, 52, 0.35)'; // dark frozen earth
+    if (shade < 0.35) {
+      ctx.fillStyle = 'rgba(72, 60, 44, 0.35)';
+    } else if (shade < 0.7) {
+      ctx.fillStyle = 'rgba(115, 96, 68, 0.25)';
     } else {
-      ctx.fillStyle = 'rgba(134, 118, 86, 0.24)'; // dry grass soil
+      ctx.fillStyle = 'rgba(138, 118, 82, 0.18)';
     }
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Dark thawed/frozen dirt tire tracks (matching reference photo #5 & #6)
-  ctx.strokeStyle = 'rgba(66, 58, 50, 0.52)';
+  // Dirt tire tracks / steppe roads
+  ctx.strokeStyle = 'rgba(135, 116, 92, 0.45)';
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(0, size * 0.52);
@@ -54,7 +54,7 @@ function createSteppeGroundTexture(): THREE.CanvasTexture {
   ctx.quadraticCurveTo(size * 0.48, size * 0.475, size, size * 0.565);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(74, 66, 56, 0.42)';
+  ctx.strokeStyle = 'rgba(125, 108, 84, 0.35)';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(size * 0.35, 0);

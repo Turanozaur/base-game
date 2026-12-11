@@ -34,8 +34,7 @@ async function bootstrap() {
 
   const input = new InputManager(
     world.renderer.domElement,
-    (dyaw, dpitch) => world.addOrbitDelta(dyaw, dpitch),
-    resetGame
+    (dyaw, dpitch) => world.addOrbitDelta(dyaw, dpitch)
   );
 
   const hud = new GameHud(
