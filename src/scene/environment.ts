@@ -5,6 +5,7 @@ import {
   PLATFORM_HALF_Z_M,
   getTowerHalfWidthAtY,
 } from '../physics';
+import { createRustySteelTexture } from './textures';
 
 export interface EnvironmentRefs {
   windsockGround: THREE.Group;
@@ -101,15 +102,18 @@ function createWindsock(): THREE.Group {
 
 function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
   const tower = new THREE.Group();
+  const rustyTex = createRustySteelTexture();
   const steelMat = new THREE.MeshStandardMaterial({
-    color: 0x3b3e42,
-    metalness: 0.65,
-    roughness: 0.48,
+    map: rustyTex,
+    color: 0x5c534c,
+    metalness: 0.45,
+    roughness: 0.72,
   });
   const rustMat = new THREE.MeshStandardMaterial({
-    color: 0x4d4138,
-    metalness: 0.5,
-    roughness: 0.65,
+    map: rustyTex,
+    color: 0x6e4f3b,
+    metalness: 0.35,
+    roughness: 0.82,
   });
 
   // 4 tapered corner legs (built per tier for smooth concave flare)
@@ -325,25 +329,7 @@ function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
     beaconLights.push(bulb);
   }
 
-  // Compound concrete base & perimeter around 17m tower foot
-  const basePad = new THREE.Mesh(
-    new THREE.BoxGeometry(19.5, 0.24, 19.5),
-    new THREE.MeshStandardMaterial({ color: 0x55524d, roughness: 0.9 })
-  );
-  basePad.position.y = 0.12;
-  basePad.receiveShadow = true;
-  tower.add(basePad);
-
-  // Small equipment shack next to tower base
-  const shack = new THREE.Mesh(
-    new THREE.BoxGeometry(3.6, 2.5, 2.8),
-    new THREE.MeshStandardMaterial({ color: 0x6b675f, roughness: 0.88 })
-  );
-  shack.position.set(-13.5, 1.25, -4);
-  shack.castShadow = true;
-  shack.receiveShadow = true;
-  tower.add(shack);
-
+  // Antenna legs sit directly in the steppe earth (no concrete pad)
   return tower;
 }
 
@@ -474,10 +460,10 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   car.rotation.y = 0.55;
   scene.add(car);
 
-  // Scattered low-poly steppe scrub bushes for ground scale
+  // Scattered low-poly steppe scrub bushes & dry grass tufts (InstancedMesh)
   const bushMat = new THREE.MeshStandardMaterial({ color: 0x5c5338, roughness: 0.95 });
   const bushGeo = new THREE.DodecahedronGeometry(0.75, 0);
-  for (let i = 0; i < 65; i++) {
+  for (let i = 0; i < 70; i++) {
     const ang = i * 2.39996; // golden angle
     const dist = 16 + Math.sqrt(i) * 14;
     const bx = Math.cos(ang) * dist;
@@ -489,6 +475,35 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
     bush.rotation.y = ang;
     bush.receiveShadow = true;
     scene.add(bush);
+  }
+
+  // Bare steppe trees around the antenna & road (inspired by reference photos)
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b3129, roughness: 0.95 });
+  const treePositions: [number, number, number][] = [
+    [-22, 18, 1.1],
+    [24, -14, 1.3],
+    [-28, -22, 0.95],
+    [19, 28, 1.05],
+    [-38, 42, 1.25],
+    [36, 58, 1.15],
+  ];
+  for (const [tx, tz, scale] of treePositions) {
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * scale, 0.22 * scale, 3.6 * scale, 7), trunkMat);
+    trunk.position.y = 1.8 * scale;
+    trunk.castShadow = true;
+    tree.add(trunk);
+
+    for (let b = 0; b < 4; b++) {
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * scale, 0.09 * scale, 2.1 * scale, 5), trunkMat);
+      branch.position.set(Math.cos(b * 1.6) * 0.55 * scale, (3.1 + b * 0.25) * scale, Math.sin(b * 1.6) * 0.55 * scale);
+      branch.rotation.z = (b % 2 === 0 ? 1 : -1) * 0.55;
+      branch.rotation.x = Math.sin(b) * 0.4;
+      branch.castShadow = true;
+      tree.add(branch);
+    }
+    tree.position.set(tx, 0, tz);
+    scene.add(tree);
   }
 
   return {

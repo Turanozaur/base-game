@@ -534,19 +534,20 @@ export class BaseJumpSimulation {
     this.frontRiserDeflection = lerp(this.frontRiserDeflection, frontSym, dt * 10);
     this.rearRiserDeflection = 0;
 
-    const symBrake = (this.leftToggleDeflection + this.rightToggleDeflection) * 0.5;
-    const isBrakedTurn = symBrake > 0.45 && Math.abs(this.rightToggleDeflection - this.leftToggleDeflection) > 0.1;
+    const symBrake = Math.min(this.leftToggleDeflection, this.rightToggleDeflection);
+    const avgBrake = (this.leftToggleDeflection + this.rightToggleDeflection) * 0.5;
+    const isBrakedTurn = symBrake > 0.42 && Math.abs(this.rightToggleDeflection - this.leftToggleDeflection) > 0.1;
 
     // Flat braked turns (S+A/D) are slower & shallower; front-riser turns (W+A/D) are faster & steeper
     const toggleTurn = (this.rightToggleDeflection - this.leftToggleDeflection) * (isBrakedTurn ? 0.65 : 1.0);
     const frontRiserTurn = frontTurn * 1.65;
     const turnInput = toggleTurn + frontRiserTurn;
 
-    // Canopy heading & bank
+    // Canopy heading & bank (negative rollZ banks INTO the turn!)
     const maxTurnRate = 1.85; // rad/s
     this.canopyHeadingRad = wrapAngleRad(this.canopyHeadingRad - turnInput * maxTurnRate * dt);
     const bankScale = isBrakedTurn ? 0.25 : frontTurn !== 0 ? 0.68 : 0.55;
-    const targetRoll = clamp(turnInput * bankScale, -0.78, 0.78);
+    const targetRoll = clamp(-turnInput * bankScale, -0.78, 0.78);
     this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * 5.5);
 
     // Relative airspeed vector
@@ -554,8 +555,8 @@ export class BaseJumpSimulation {
     const horizAir = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
     const totalAirspeed = length(airVel);
 
-    // Deep stall physics: holding heavy brakes/flare for too long or at low airspeed stalls & collapses lift!
-    if (symBrake > 0.74 && (horizAir < 6.8 || symBrake > 0.88)) {
+    // Deep stall physics: holding heavy symmetrical brakes/flare for too long or at low airspeed stalls!
+    if (avgBrake > 0.74 && (horizAir < 6.8 || symBrake > 0.85)) {
       this.stallLevel = clamp(this.stallLevel + dt * (horizAir < 5.5 ? 1.45 : 0.75), 0, 1);
     } else {
       this.stallLevel = clamp(this.stallLevel - dt * 0.9, 0, 1);
@@ -569,11 +570,11 @@ export class BaseJumpSimulation {
 
     // Equilibrium Angle-of-Attack aerodynamics:
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
-    const effectiveAoA = clamp(glideAngleRad + symBrake * 0.25 - this.frontRiserDeflection * 0.22 - bankMag * 0.14, -0.3, 0.9);
+    const effectiveAoA = clamp(glideAngleRad + symBrake * 0.25 - this.frontRiserDeflection * 0.22 - bankMag * 0.22, -0.35, 0.9);
 
     const canopyArea = 21.5;
     let cl = clamp(0.15 + effectiveAoA * 1.45, 0.05, 1.35);
-    let cd = 0.26 + symBrake * 0.48 + this.frontRiserDeflection * 0.06 + bankMag * 0.18;
+    let cd = 0.26 + avgBrake * 0.44 + this.frontRiserDeflection * 0.06 + bankMag * 0.24;
 
     if (isStalled) {
       // Stalled canopy loses lift, stops flying forward, and drops hard!
@@ -590,16 +591,15 @@ export class BaseJumpSimulation {
     const dragForce = scale(airDir, -q * cd);
 
     // Lift is perpendicular to airDir in the vertical-forward plane, tilted by bank angle
-    // Using perpendicular lift instead of world +Y ensures headwinds don't launch the canopy upward
     const perpUp = normalize({
       x: -airDir.x * airDir.y,
       y: Math.max(0.2, Math.sqrt(airDir.x * airDir.x + airDir.z * airDir.z)),
       z: -airDir.z * airDir.y,
     });
     const bankedLiftDir = normalize({
-      x: perpUp.x * Math.cos(this.canopyRollRad) + right.x * Math.sin(this.canopyRollRad),
+      x: perpUp.x * Math.cos(this.canopyRollRad) - right.x * Math.sin(this.canopyRollRad),
       y: perpUp.y * Math.cos(this.canopyRollRad),
-      z: perpUp.z * Math.cos(this.canopyRollRad) + right.z * Math.sin(this.canopyRollRad),
+      z: perpUp.z * Math.cos(this.canopyRollRad) - right.z * Math.sin(this.canopyRollRad),
     });
 
     // Cap vertical lift acceleration so steady-state flight never rockets upward
@@ -608,7 +608,7 @@ export class BaseJumpSimulation {
     const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
 
     // Forward trim & turn-dive acceleration: turns and front risers dive faster!
-    const trimDrive = (1 - symBrake * 0.72 + this.frontRiserDeflection * 0.55 + bankMag * 0.38) * (isStalled ? 0.1 : 1.0);
+    const trimDrive = (1 - symBrake * 0.72 + this.frontRiserDeflection * 0.55 + bankMag * 0.45) * (isStalled ? 0.1 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 335);
 
     // Lateral keel damping (canopy tracks where it's pointed relative to air)
@@ -633,10 +633,10 @@ export class BaseJumpSimulation {
 
     this.position = add(this.position, scale(this.velocity, dt));
 
-    // Pitch visual: nose drops in turns and front risers, rises in flare
+    // Pitch visual: only symmetrical flare pitches nose UP (+); deep turns & front risers pitch nose DOWN (-)
     const targetPitch = isStalled
       ? -0.35
-      : symBrake * 0.28 - this.frontRiserDeflection * 0.34 - bankMag * 0.22;
+      : symBrake * 0.24 - this.frontRiserDeflection * 0.34 - bankMag * 0.32;
     this.canopyPitchRad = lerp(this.canopyPitchRad, targetPitch, dt * 4.5);
     this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
     this.pitchRad = lerp(this.pitchRad, -this.canopyPitchRad * 0.5, dt * 5);
