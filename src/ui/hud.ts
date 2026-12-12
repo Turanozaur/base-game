@@ -148,9 +148,16 @@ export class GameHud {
     `;
     root.appendChild(this.postLandingEl);
 
-    // Touch controls layer
+    // Touch controls layer (auto-shows on touch devices OR on first touch input)
     this.touchLayer = document.createElement('div');
     this.touchLayer.className = `touch-layer ${this.input.isTouchDevice ? 'visible' : ''}`;
+    window.addEventListener(
+      'touchstart',
+      () => {
+        this.touchLayer.classList.add('visible');
+      },
+      { once: true, passive: true }
+    );
     this.touchLayer.innerHTML = `
       <div class="touch-stick-zone" id="touch-stick">
         <div class="touch-stick-knob" id="touch-knob"></div>
