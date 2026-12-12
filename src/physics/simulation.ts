@@ -581,9 +581,9 @@ export class BaseJumpSimulation {
   }
 
   private stepLinePendulum(dt: number, forwardAccelForce: number, turnRollDrive: number, gustTorque: number): void {
-    // Gravity-driven underdamped pendulum: swings forward on opening, then gravity pulls back past vertical!
-    const k = 5.2;
-    const damping = 0.72;
+    // Crisp gravity-driven pendulum: 1 clean opposite backswing, then settles vertically
+    const k = 8.5;
+    const damping = 2.25;
 
     const pitchAccel = -k * this.swingPitchRad - damping * this.swingPitchVel - forwardAccelForce;
     this.swingPitchVel += pitchAccel * dt;
