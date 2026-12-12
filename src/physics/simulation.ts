@@ -67,6 +67,7 @@ export class BaseJumpSimulation {
   private canopyTurnRate = 0;
   private canopyPitchRad = 0;
   private canopyRollRad = 0;
+  private prevBankMag = 0;
   private offHeadingRad = 0;
   private targetOffHeadingRad = 0;
 
@@ -162,6 +163,7 @@ export class BaseJumpSimulation {
     this.canopyTurnRate = 0;
     this.canopyPitchRad = 0;
     this.canopyRollRad = 0;
+    this.prevBankMag = 0;
     this.offHeadingRad = 0;
     this.targetOffHeadingRad = 0;
     this.inflationProgress = 0;
@@ -747,16 +749,19 @@ export class BaseJumpSimulation {
     const horizAccel = (horizAir - this.prevHorizAir) / dt;
     this.prevHorizAir = horizAir;
     const gustTorque = Math.sin(this.simTime * 3.7) * this.lastWindSample.turbulence * 0.8;
-    // Gravity restores pendulum toward vertical; braking/acceleration creates realistic surge & backswing
-    const pitchDrive = horizAccel * 0.2 - (symBrake * 0.35 - this.frontRiserDeflection * 0.45);
-    this.stepLinePendulum(dt, pitchDrive, -this.canopyRollRad * 1.25, gustTorque);
+    // Gravity restores pendulum toward vertical; braking/dive recovery & steep turns drive lively swing & backswing!
+    const bankDrop = (this.prevBankMag - bankMag) / dt;
+    this.prevBankMag = bankMag;
+    const pitchDrive = horizAccel * 0.2 - (symBrake * 0.35 - this.frontRiserDeflection * 0.45) - Math.max(0, bankDrop) * 0.35;
+    const turnCentrifugal = this.canopyTurnRate * 1.15;
+    this.stepLinePendulum(dt, pitchDrive, turnCentrifugal, gustTorque);
 
     // Canopy and jumper share the exact same pendulum line frame so ALL lines stay straight & equal length!
     const targetPitch = isStalled
       ? 0.32
       : -this.frontRiserDeflection * 0.36 - bankMag * 0.28;
     const totalPitch = clamp(targetPitch * 0.4 + this.swingPitchRad, -0.65, 0.65);
-    const totalRoll = clamp(this.canopyRollRad + this.swingRollRad * 0.55, -0.78, 0.78);
+    const totalRoll = clamp(this.canopyRollRad + this.swingRollRad * 0.85, -0.82, 0.82);
     this.canopyPitchRad = lerp(this.canopyPitchRad, totalPitch, dt * 6);
     this.pitchRad = this.canopyPitchRad;
     this.rollRad = totalRoll;
