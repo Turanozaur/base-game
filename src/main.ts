@@ -32,16 +32,15 @@ async function bootstrap() {
   const unlockAudio = () => {
     sound.initOnGesture();
     if (sound.isRunning()) {
-      window.removeEventListener('touchstart', unlockAudio);
-      window.removeEventListener('touchend', unlockAudio);
-      window.removeEventListener('click', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
+      window.removeEventListener('touchend', unlockAudio, true);
+      window.removeEventListener('click', unlockAudio, true);
+      window.removeEventListener('keydown', unlockAudio, true);
     }
   };
-  window.addEventListener('touchstart', unlockAudio, { passive: true });
-  window.addEventListener('touchend', unlockAudio, { passive: true });
-  window.addEventListener('click', unlockAudio);
-  window.addEventListener('keydown', unlockAudio);
+  // Use capture phase so e.stopPropagation() on touch controls/buttons never blocks audio unlock!
+  window.addEventListener('touchend', unlockAudio, { capture: true, passive: true });
+  window.addEventListener('click', unlockAudio, { capture: true });
+  window.addEventListener('keydown', unlockAudio, { capture: true });
 
   const resetGame = () => {
     sim.reset();

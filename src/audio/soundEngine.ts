@@ -14,8 +14,18 @@ export class SoundEngine {
   }
 
   public initOnGesture(): void {
+    // iOS 16.4+/17/18 Safari: allow Web Audio playback even when hardware Silent switch is enabled
+    try {
+      const nav = navigator as unknown as { audioSession?: { type: string } };
+      if (nav.audioSession && nav.audioSession.type !== 'playback') {
+        nav.audioSession.type = 'playback';
+      }
+    } catch {
+      // ignore if unsupported
+    }
+
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx.state !== 'running') {
         void this.ctx.resume();
       }
       return;
@@ -25,11 +35,11 @@ export class SoundEngine {
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state !== 'running') {
       void this.ctx.resume();
     }
 
-    // iOS Safari unlock: play a 1-sample silent buffer inside the user gesture
+    // iOS Safari unlock: play a 1-sample silent buffer synchronously inside the user gesture
     try {
       const unlockBuf = this.ctx.createBuffer(1, 1, 22050);
       const unlockSrc = this.ctx.createBufferSource();
