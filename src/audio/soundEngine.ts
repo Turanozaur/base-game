@@ -124,8 +124,13 @@ export class SoundEngine {
       if (snapshot.phase === 'LANDED') {
         this.playOneShotBurst(95, 1.0, 0.18, snapshot.landingOutcome === 'PLF' ? 0.28 : 0.15, true);
       } else if (snapshot.phase === 'CRASHED') {
-        this.playOneShotBurst(75, 1.0, 0.38, 0.45, true);
-        this.playOneShotBurst(320, 0.8, 0.28, 0.28);
+        if (snapshot.crashReason === 'POWERLINE') {
+          this.playOneShotBurst(120, 1.5, 0.55, 0.45, true);
+          this.playOneShotBurst(1800, 4.0, 0.45, 0.35);
+        } else {
+          this.playOneShotBurst(75, 1.0, 0.38, 0.45, true);
+          this.playOneShotBurst(320, 0.8, 0.28, 0.28);
+        }
       }
       this.lastPhase = snapshot.phase;
     }

@@ -45,28 +45,28 @@ function createSteppeGroundTexture(): THREE.CanvasTexture {
   // Center (512, 512) = Antenna at (0, 0). Scale: 1024px = 1200m => 1m ≈ 0.853px
   const mToPx = (m: number) => 512 + m * (1024 / 1200);
 
-  // 1. Main curving dirt road just South (+Z) of the antenna (from East -> curves under tower -> Southwest)
+  // 1. Main curving dirt road just South (+Z) of the antenna (deeper bend around tower base)
   ctx.strokeStyle = 'rgba(196, 174, 142, 0.72)';
   ctx.lineWidth = 4.5;
   ctx.beginPath();
-  ctx.moveTo(mToPx(320), mToPx(-20));
-  ctx.quadraticCurveTo(mToPx(45), mToPx(18), mToPx(15), mToPx(28));
-  ctx.quadraticCurveTo(mToPx(-20), mToPx(42), mToPx(-220), mToPx(110));
+  ctx.moveTo(mToPx(350), mToPx(-5));
+  ctx.bezierCurveTo(mToPx(120), mToPx(10), mToPx(55), mToPx(12), mToPx(24), mToPx(26));
+  ctx.bezierCurveTo(mToPx(-2), mToPx(42), mToPx(-30), mToPx(44), mToPx(-250), mToPx(140));
   ctx.stroke();
 
-  // 2. Eastern power-line (ЛЭП) dirt corridor running NNE <-> SSW at x ~ +95..120m
+  // 2. Eastern power-line (ЛЭП) dirt corridor running NNE <-> SSW (~135m East of antenna)
   ctx.strokeStyle = 'rgba(178, 156, 126, 0.58)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(mToPx(210), mToPx(-320));
-  ctx.lineTo(mToPx(50), mToPx(320));
+  ctx.moveTo(mToPx(245), mToPx(-520));
+  ctx.lineTo(mToPx(15), mToPx(480));
   ctx.stroke();
 
   ctx.strokeStyle = 'rgba(162, 142, 114, 0.45)';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(mToPx(225), mToPx(-320));
-  ctx.lineTo(mToPx(65), mToPx(320));
+  ctx.moveTo(mToPx(260), mToPx(-520));
+  ctx.lineTo(mToPx(30), mToPx(480));
   ctx.stroke();
 
   // 3. Western A3 highway (~280m West)
@@ -580,17 +580,17 @@ function buildPowerLines(scene: THREE.Scene): void {
   const pylonMat = new THREE.MeshStandardMaterial({ color: 0x4b4c50, metalness: 0.6, roughness: 0.55 });
   const wireMat = new THREE.LineBasicMaterial({ color: 0x1e2024 });
 
-  // 4 pylons along the NNE-SSW corridor ~110m East of the antenna
-  const pylonCoords: [number, number][] = [
-    [175, -180],
-    [140, -40],
-    [105, 100],
-    [70, 240],
-  ];
+  // 9 slim pylons extending far into the horizon along (245, -520) -> (15, +480) (~135m East of antenna)
+  const pylonCount = 9;
+  const pylonCoords: [number, number][] = [];
+  for (let i = 0; i < pylonCount; i++) {
+    const t = i / (pylonCount - 1);
+    pylonCoords.push([245 + (15 - 245) * t, -520 + (480 - -520) * t]);
+  }
 
   const wireAttachOffsets: [number, number, number][] = [
-    [-3.6, 15.5, 0],
-    [3.6, 15.5, 0],
+    [-3.1, 15.5, 0],
+    [3.1, 15.5, 0],
     [0, 19.5, 0],
   ];
   const worldWireAnchors: THREE.Vector3[][] = [];
@@ -598,20 +598,20 @@ function buildPowerLines(scene: THREE.Scene): void {
   for (const [px, pz] of pylonCoords) {
     const pylon = new THREE.Group();
     pylon.position.set(px, 0, pz);
-    pylon.rotation.y = -0.24; // aligned with NNE-SSW corridor
+    pylon.rotation.y = -0.23; // aligned with NNE-SSW corridor
 
-    // Main tapered steel tower body (22m tall)
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.5, 22, 4), pylonMat);
-    mast.position.y = 11;
+    // Slimmer tapered steel pylon (21m tall)
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.72, 21, 4), pylonMat);
+    mast.position.y = 10.5;
     mast.castShadow = true;
     pylon.add(mast);
 
-    // Upper & lower cross-arms
-    const arm1 = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.35, 0.4), pylonMat);
+    // Slimmer upper & lower cross-arms
+    const arm1 = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.22, 0.24), pylonMat);
     arm1.position.y = 15.5;
     pylon.add(arm1);
 
-    const arm2 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.3, 0.35), pylonMat);
+    const arm2 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 0.2), pylonMat);
     arm2.position.y = 19.5;
     pylon.add(arm2);
 
@@ -634,7 +634,7 @@ function buildPowerLines(scene: THREE.Scene): void {
       for (let s = 0; s <= segs; s++) {
         const t = s / segs;
         const p = new THREE.Vector3().lerpVectors(a, b, t);
-        p.y -= Math.sin(t * Math.PI) * 3.2; // natural cable sag
+        p.y -= Math.sin(t * Math.PI) * 3.0;
         pts.push(p);
       }
       const wireGeo = new THREE.BufferGeometry().setFromPoints(pts);

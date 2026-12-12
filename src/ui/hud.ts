@@ -436,7 +436,12 @@ export class GameHud {
             this.postDescEl.textContent = 'Rough landing — flare a bit deeper near ground.';
           } else {
             this.postTitleEl.textContent = 'WASTED';
-            this.postDescEl.textContent = 'Hard impact. Check your delay, slider, or flare timing.';
+            this.postDescEl.textContent =
+              snapshot.crashReason === 'POWERLINE'
+                ? 'Electrocuted on high-voltage power lines!'
+                : snapshot.crashReason === 'TOWER'
+                  ? 'Struck the 109m antenna tower.'
+                  : 'Hard impact. Check your delay, slider, or flare timing.';
           }
         }
       }

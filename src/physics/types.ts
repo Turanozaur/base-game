@@ -22,6 +22,7 @@ export type DeployState =
   | 'COLLAPSED';
 
 export type LandingOutcome = 'NONE' | 'CLEAN' | 'PLF' | 'CRASH';
+export type CrashReason = 'NONE' | 'GROUND' | 'TOWER' | 'POWERLINE';
 
 export interface RigConfig {
   deploymentMethod: DeploymentMethod;
@@ -63,6 +64,7 @@ export interface PhysicsSnapshot {
   phase: FlightPhase;
   deployState: DeployState;
   landingOutcome: LandingOutcome;
+  crashReason: CrashReason;
   position: Vec3;
   velocity: Vec3;
   airVelocity: Vec3;

@@ -16,6 +16,7 @@ import {
 } from './math';
 import type {
   ControlInput,
+  CrashReason,
   DeployState,
   FlightPhase,
   LandingOutcome,
@@ -39,6 +40,7 @@ export class BaseJumpSimulation {
   private phase: FlightPhase = 'PLATFORM';
   private deployState: DeployState = 'PACKED';
   private landingOutcome: LandingOutcome = 'NONE';
+  private crashReason: CrashReason = 'NONE';
 
   private position: Vec3 = vec3(0, ANTENNA_HEIGHT_M, 0);
   private velocity: Vec3 = vec3(0, 0, 0);
@@ -129,6 +131,7 @@ export class BaseJumpSimulation {
     this.phase = 'PLATFORM';
     this.deployState = 'PACKED';
     this.landingOutcome = 'NONE';
+    this.crashReason = 'NONE';
     this.position = vec3(0, ANTENNA_HEIGHT_M, 0);
     this.velocity = vec3(0, 0, 0);
     this.headingRad = 0;
@@ -819,12 +822,33 @@ export class BaseJumpSimulation {
       if (Math.abs(this.position.x) < halfW && Math.abs(this.position.z) < halfW) {
         this.phase = 'CRASHED';
         this.landingOutcome = 'CRASH';
+        this.crashReason = 'TOWER';
         if (canopyOut) this.deployState = 'COLLAPSED';
         return;
       }
     }
 
-    // 2. Ground collision
+    // 2. High-voltage power-line (ЛЭП) collision along corridor (245, -520) -> (15, +480)
+    if (this.position.y >= 11.5 && this.position.y <= 21.0) {
+      const ax = 245;
+      const az = -520;
+      const dx = 15 - ax;
+      const dz = 480 - az;
+      const lenSq = dx * dx + dz * dz;
+      const tProj = clamp(((this.position.x - ax) * dx + (this.position.z - az) * dz) / lenSq, 0, 1);
+      const cx = ax + dx * tProj;
+      const cz = az + dz * tProj;
+      const distToPowerLine = Math.hypot(this.position.x - cx, this.position.z - cz);
+      if (distToPowerLine < 4.2) {
+        this.phase = 'CRASHED';
+        this.landingOutcome = 'CRASH';
+        this.crashReason = 'POWERLINE';
+        if (canopyOut) this.deployState = 'COLLAPSED';
+        return;
+      }
+    }
+
+    // 3. Ground collision
     if (this.position.y <= 0) {
       this.position.y = 0;
       const sinkRate = Math.max(0, -this.velocity.y);
@@ -834,6 +858,7 @@ export class BaseJumpSimulation {
         // Hit ground before canopy opened: only collapse canopy if it actually left the container!
         this.phase = 'CRASHED';
         this.landingOutcome = 'CRASH';
+        this.crashReason = 'GROUND';
         if (canopyOut) this.deployState = 'COLLAPSED';
       } else if (sinkRate <= 3.9 && horizSpeed <= 9.0) {
         this.phase = 'LANDED';
@@ -846,6 +871,7 @@ export class BaseJumpSimulation {
       } else {
         this.phase = 'CRASHED';
         this.landingOutcome = 'CRASH';
+        this.crashReason = 'GROUND';
         this.deployState = 'COLLAPSED';
       }
     }
@@ -860,6 +886,7 @@ export class BaseJumpSimulation {
       phase: this.phase,
       deployState: this.deployState,
       landingOutcome: this.landingOutcome,
+      crashReason: this.crashReason,
       position: { ...this.position },
       velocity: { ...this.velocity },
       airVelocity: airVel,
