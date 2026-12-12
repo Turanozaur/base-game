@@ -19,6 +19,7 @@ export class JumperVisual {
   private readonly deployedPcGroup = new THREE.Group();
   private readonly bridleRibbon: THREE.Mesh;
   private readonly staticLineCord: THREE.Mesh;
+  private readonly breakcordLoop: THREE.Mesh;
 
   // Anchor in world space for the rig back / bridle attachment
   private readonly rigBackAnchor = new THREE.Object3D();
@@ -284,14 +285,22 @@ export class JumperVisual {
     this.bridleRibbon.visible = false;
     scene.add(this.bridleRibbon);
 
-    // Static-line break-cord tether from guardrail to rig/PC
+    // Thin dark anchor rope from exit pin/rail + small breakcord loop tied to bridle (~1.05m from PC)
     this.staticLineCord = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.008, 0.008, 1, 6),
-      new THREE.MeshBasicMaterial({ color: 0xeeeeee })
+      new THREE.CylinderGeometry(0.0045, 0.0045, 1, 6),
+      new THREE.MeshStandardMaterial({ color: 0x3b4234, roughness: 0.9 })
     );
     this.staticLineCord.frustumCulled = false;
     this.staticLineCord.visible = false;
     scene.add(this.staticLineCord);
+
+    this.breakcordLoop = new THREE.Mesh(
+      new THREE.TorusGeometry(0.032, 0.0045, 6, 12),
+      new THREE.MeshBasicMaterial({ color: 0xe24a2b })
+    );
+    this.breakcordLoop.frustumCulled = false;
+    this.breakcordLoop.visible = false;
+    scene.add(this.breakcordLoop);
   }
 
   public update(
@@ -309,18 +318,46 @@ export class JumperVisual {
 
     // Limb poses by phase (+X rotation swings -Y limb FORWARD toward -Z!)
     if (snapshot.phase === 'PLATFORM') {
-      const speed = Math.hypot(snapshot.velocity.x, snapshot.velocity.z);
-      const walkSwing = speed > 0.1 ? Math.sin(timeSec * 10) * 0.52 : 0;
-      this.leftLeg.rotation.set(walkSwing, 0, 0);
-      this.rightLeg.rotation.set(-walkSwing, 0, 0);
-      this.leftArm.rotation.set(-walkSwing * 0.7, 0, -0.08);
-      this.leftElbow.rotation.set(0.25, 0, 0);
-      if (snapshot.handOnPc) {
-        this.rightArm.rotation.set(0.35, 0, 0.18);
-        this.rightElbow.rotation.set(0.65, 0, 0);
+      if (snapshot.staticLineRiggingTimer > 0) {
+        // 4.5s kneeling rigging animation: kneel on one knee, tie anchor rope to pin, then tie breakcord to bridle
+        const p = snapshot.staticLineRiggingProgress;
+        const kneelIn = Math.min(1, p / 0.14);
+        const standOut = p > 0.86 ? 1 - (p - 0.86) / 0.14 : 1;
+        const crouch = Math.sin(Math.min(kneelIn, standOut) * Math.PI * 0.5);
+
+        this.bodyPivot.position.y = -0.44 * crouch;
+        this.bodyPivot.rotation.x = 0.28 * crouch;
+        this.leftLeg.rotation.set(0.95 * crouch, 0, 0);
+        this.rightLeg.rotation.set(-0.85 * crouch, 0, 0);
+
+        const tieMotion = Math.sin(timeSec * 11) * 0.12 * crouch;
+        if (p < 0.48) {
+          // Tying thin anchor rope at the iron pin / rail
+          this.leftArm.rotation.set(1.05 * crouch + tieMotion, 0, -0.15);
+          this.rightArm.rotation.set(1.12 * crouch - tieMotion, 0, 0.15);
+          this.leftElbow.rotation.set(0.55 * crouch, 0, 0);
+          this.rightElbow.rotation.set(0.55 * crouch, 0, 0);
+        } else {
+          // Tying small breakcord loop onto the bridle (~1.05m from pilot chute)
+          this.leftArm.rotation.set(0.75 * crouch + tieMotion, 0, -0.22);
+          this.rightArm.rotation.set(0.78 * crouch - tieMotion, 0, 0.22);
+          this.leftElbow.rotation.set(0.85 * crouch, 0, 0);
+          this.rightElbow.rotation.set(0.85 * crouch, 0, 0);
+        }
       } else {
-        this.rightArm.rotation.set(walkSwing * 0.7, 0, 0.08);
-        this.rightElbow.rotation.set(0.25, 0, 0);
+        const speed = Math.hypot(snapshot.velocity.x, snapshot.velocity.z);
+        const walkSwing = speed > 0.1 ? Math.sin(timeSec * 10) * 0.52 : 0;
+        this.leftLeg.rotation.set(walkSwing, 0, 0);
+        this.rightLeg.rotation.set(-walkSwing, 0, 0);
+        this.leftArm.rotation.set(-walkSwing * 0.7, 0, -0.08);
+        this.leftElbow.rotation.set(0.25, 0, 0);
+        if (snapshot.handOnPc) {
+          this.rightArm.rotation.set(0.35, 0, 0.18);
+          this.rightElbow.rotation.set(0.65, 0, 0);
+        } else {
+          this.rightArm.rotation.set(walkSwing * 0.7, 0, 0.08);
+          this.rightElbow.rotation.set(0.25, 0, 0);
+        }
       }
     } else if (snapshot.phase === 'FREEFALL') {
       const exitKick = snapshot.freefallTime < 0.35 ? Math.sin(snapshot.freefallTime * 18) * 0.35 : 0;
@@ -461,24 +498,43 @@ export class JumperVisual {
     // Stashbag visible in right hand once canopy is packed post-landing
     this.stashBagMesh.visible = snapshot.canopyPacked;
 
-    // Static-line cord from guardrail anchor to jumper rig/hand while clipped or extracting
+    // Static-line anchor rope + small breakcord loop tied onto bridle (~1.05m from PC)
     const showStaticCord =
-      snapshot.staticLineAttached &&
+      (snapshot.staticLineAttached || (snapshot.staticLineRiggingTimer > 0 && snapshot.staticLineRiggingProgress > 0.45)) &&
       (snapshot.phase === 'PLATFORM' || snapshot.phase === 'FREEFALL' || snapshot.deployState === 'LINE_STRETCH');
     this.staticLineCord.visible = showStaticCord;
+    this.breakcordLoop.visible = showStaticCord;
     if (showStaticCord) {
       const anchor = new THREE.Vector3(
         snapshot.staticLineAnchor.x,
         snapshot.staticLineAnchor.y,
         snapshot.staticLineAnchor.z
       );
-      const rigPt = new THREE.Vector3();
-      this.rigBackAnchor.getWorldPosition(rigPt);
-      const dir = new THREE.Vector3().subVectors(rigPt, anchor);
+      const knotPt = new THREE.Vector3();
+      if (snapshot.pcDeployed) {
+        // On bridle ~1.05m from the pilot chute toward the rig
+        const pcPt = new THREE.Vector3(snapshot.pcPosition.x, snapshot.pcPosition.y, snapshot.pcPosition.z);
+        const rigPt = new THREE.Vector3();
+        this.rigBackAnchor.getWorldPosition(rigPt);
+        const toRig = new THREE.Vector3().subVectors(rigPt, pcPt);
+        const dist = toRig.length();
+        if (dist > 0.1) {
+          knotPt.copy(pcPt).addScaledVector(toRig.normalize(), Math.min(1.05, dist * 0.6));
+        } else {
+          knotPt.copy(rigPt);
+        }
+      } else {
+        knotPt.set(0, -0.26, 0);
+        this.rightElbow.localToWorld(knotPt);
+      }
+      const dir = new THREE.Vector3().subVectors(knotPt, anchor);
       const len = Math.max(0.05, dir.length());
       this.staticLineCord.position.copy(anchor).addScaledVector(dir, 0.5);
       this.staticLineCord.scale.set(1, len, 1);
       this.staticLineCord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+
+      this.breakcordLoop.position.copy(knotPt);
+      this.breakcordLoop.quaternion.copy(this.staticLineCord.quaternion);
     }
 
     // Deployed 42" PC & 2.7m bridle ribbon (hide once packed into stashbag)

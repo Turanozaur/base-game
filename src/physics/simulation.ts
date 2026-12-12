@@ -87,7 +87,9 @@ export class BaseJumpSimulation {
   private isStalled = false;
   private onPlatformEdge = false;
   private staticLineAttached = false;
+  private staticLineRiggingTimer = 0;
   private staticLineAnchor: Vec3 = vec3(0, ANTENNA_HEIGHT_M + 0.8, 0);
+  private static readonly STATIC_LINE_RIG_DURATION = 4.5;
 
   // Physical pendulum state for jumper swinging on the ~5m suspension lines
   private swingPitchRad = 0;
@@ -127,6 +129,7 @@ export class BaseJumpSimulation {
       (this.rigConfig.deploymentMethod === 'static-line' && this.staticLineAttached);
       if (this.rigConfig.deploymentMethod !== 'static-line') {
         this.staticLineAttached = false;
+        this.staticLineRiggingTimer = 0;
       }
     }
   }
@@ -181,6 +184,7 @@ export class BaseJumpSimulation {
     this.isStalled = false;
     this.onPlatformEdge = false;
     this.staticLineAttached = false;
+    this.staticLineRiggingTimer = 0;
     this.staticLineAnchor = vec3(0, ANTENNA_HEIGHT_M + 0.8, 0);
     this.swingPitchRad = 0;
     this.swingPitchVel = 0;
@@ -223,6 +227,26 @@ export class BaseJumpSimulation {
   }
 
   private stepPlatform(dt: number, input: ControlInput): void {
+    // Handle 4.5s kneeling static-line rigging sequence (anchor rope + breakcord to bridle)
+    if (this.staticLineRiggingTimer > 0) {
+      this.staticLineRiggingTimer = Math.max(0, this.staticLineRiggingTimer - dt);
+      this.velocity = vec3(0, 0, 0);
+      this.position.y = ANTENNA_HEIGHT_M;
+      this.onPlatformEdge = true;
+      if (this.staticLineRiggingTimer <= 0) {
+        this.staticLineAttached = true;
+        this.staticLineAnchor = vec3(
+          clamp(this.position.x, -PLATFORM_HALF_X_M, PLATFORM_HALF_X_M),
+          ANTENNA_HEIGHT_M + 0.85,
+          clamp(this.position.z, -PLATFORM_HALF_Z_M, PLATFORM_HALF_Z_M)
+        );
+        this.handOnPc = true;
+      }
+      this.pcPosition = add(this.position, vec3(0, 1.0, 0));
+      this.canopyPosition = vec3(this.position.x, this.position.y + 1.0, this.position.z);
+      return;
+    }
+
     const fwd = this.forwardXZ(input.aimYaw);
     const right = this.rightXZ(input.aimYaw);
 
@@ -269,14 +293,9 @@ export class BaseJumpSimulation {
     this.canopyPosition = vec3(this.position.x, this.position.y + 1.0, this.position.z);
 
     if (input.actionJustPressed && this.onPlatformEdge) {
-      // In Static Line mode, first press clips/attaches the static line at the exit; second press jumps!
+      // In Static Line mode, first press starts 4.5s kneeling rigging at the exit anchor; second press jumps!
       if (this.rigConfig.deploymentMethod === 'static-line' && !this.staticLineAttached) {
-        this.staticLineAttached = true;
-        this.staticLineAnchor = vec3(
-          clamp(this.position.x, -PLATFORM_HALF_X_M, PLATFORM_HALF_X_M),
-          ANTENNA_HEIGHT_M + 0.85,
-          clamp(this.position.z, -PLATFORM_HALF_Z_M, PLATFORM_HALF_Z_M)
-        );
+        this.staticLineRiggingTimer = BaseJumpSimulation.STATIC_LINE_RIG_DURATION;
         return;
       }
 
@@ -794,8 +813,8 @@ export class BaseJumpSimulation {
   }
 
   private stepPostLanding(dt: number, input: ControlInput): void {
-    // Canopy deflates and falls like a cloth onto the steppe / or hangs on tower if crashed there
-    this.collapseProgress = clamp(this.collapseProgress + dt * 0.6, 0, 1);
+    // Canopy deflates softly like real nylon and drifts with the wind before settling onto the ground
+    this.collapseProgress = clamp(this.collapseProgress + dt * 0.36, 0, 1);
 
     if (this.phase === 'LANDED') {
       this.packTimer += dt;
@@ -867,20 +886,26 @@ export class BaseJumpSimulation {
       }
     }
 
-    // Canopy settles relative to jumper's impact altitude (hangs down from mast if crashed on antenna!)
+    // Canopy settles softly relative to ground (or hangs if crashed on antenna/powerline)
     const fwdC = this.forwardXZ(this.canopyHeadingRad);
-    const hungOnTower = this.position.y >= 0.8;
-    const settleY = hungOnTower ? this.position.y + 3.4 : 0.22;
+    const hungOnObstacle = this.crashReason === 'TOWER' || this.crashReason === 'POWERLINE';
+    const settleY = hungOnObstacle ? this.position.y + 3.4 : 0.22;
     if (this.collapseProgress < 0.99) {
-      this.canopyPosition.y = lerp(this.canopyPosition.y, settleY, dt * 2.5);
+      if (!hungOnObstacle) {
+        // Wind pushes the deflating canopy downwind while it settles (stronger wind blows it further sideways)
+        const airborneFactor = clamp(this.canopyPosition.y / 3.5, 0, 1);
+        this.canopyPosition.x += this.lastWindSample.wind.x * airborneFactor * 0.65 * dt;
+        this.canopyPosition.z += this.lastWindSample.wind.z * airborneFactor * 0.65 * dt;
+      }
+      this.canopyPosition.y = lerp(this.canopyPosition.y, settleY, dt * (hungOnObstacle ? 2.5 : 1.15));
       this.pcPosition = lerpVec3(
         this.pcPosition,
         vec3(
-          this.canopyPosition.x - fwdC.x * (hungOnTower ? 0.5 : 1.4),
-          hungOnTower ? settleY - 1.2 : 0.12,
-          this.canopyPosition.z - fwdC.z * (hungOnTower ? 0.5 : 1.4)
+          this.canopyPosition.x - fwdC.x * (hungOnObstacle ? 0.5 : 1.4),
+          hungOnObstacle ? settleY - 1.2 : 0.12,
+          this.canopyPosition.z - fwdC.z * (hungOnObstacle ? 0.5 : 1.4)
         ),
-        dt * 2.2
+        dt * 1.4
       );
     }
   }
@@ -959,6 +984,11 @@ export class BaseJumpSimulation {
     const horizAir = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
     const groundSpeed = length(this.velocity);
 
+    const rigProgress =
+      this.staticLineRiggingTimer > 0
+        ? clamp(1 - this.staticLineRiggingTimer / BaseJumpSimulation.STATIC_LINE_RIG_DURATION, 0, 1)
+        : 0;
+
     return {
       phase: this.phase,
       deployState: this.deployState,
@@ -1001,6 +1031,8 @@ export class BaseJumpSimulation {
       rearRiserDeflection: this.rearRiserDeflection,
       onPlatformEdge: this.onPlatformEdge,
       staticLineAttached: this.staticLineAttached,
+      staticLineRiggingTimer: this.staticLineRiggingTimer,
+      staticLineRiggingProgress: rigProgress,
       staticLineAnchor: { ...this.staticLineAnchor },
     };
   }

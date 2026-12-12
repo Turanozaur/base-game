@@ -379,7 +379,10 @@ export class GameHud {
     // Phase badge & contextual hints
     this.badgeEl.className = 'phase-badge';
     if (snapshot.phase === 'PLATFORM') {
-      if (snapshot.staticLineAttached) {
+      if (snapshot.staticLineRiggingTimer > 0) {
+        this.badgeEl.textContent = `RIGGING STATIC LINE (${snapshot.staticLineRiggingTimer.toFixed(1)}s)`;
+        this.badgeEl.classList.add('warning');
+      } else if (snapshot.staticLineAttached) {
         this.badgeEl.textContent = 'STATIC LINE CLIPPED';
         this.badgeEl.classList.add('ok');
       } else {
@@ -395,15 +398,18 @@ export class GameHud {
       this.postLandingEl.classList.add('hidden');
       this.postLandingShown = false;
 
-      if (snapshot.staticLineAttached) {
+      if (snapshot.staticLineRiggingTimer > 0) {
+        this.hintEl.textContent = 'Kneeling & tying anchor rope + breakcord to bridle...';
+        this.touchActionBtn.textContent = 'RIGGING';
+      } else if (snapshot.staticLineAttached) {
         this.hintEl.textContent = 'Static line attached! Press Space to JUMP';
         this.touchActionBtn.textContent = 'JUMP';
       } else if (snapshot.onPlatformEdge) {
         const needsAttach = rig.deploymentMethod === 'static-line';
         this.hintEl.textContent = needsAttach
-          ? 'At exit edge! Press Space to ATTACH static line'
+          ? 'At exit edge! Press Space to TIE static line'
           : 'At exit edge! Press Space to JUMP';
-        this.touchActionBtn.textContent = needsAttach ? 'ATTACH' : 'JUMP';
+        this.touchActionBtn.textContent = needsAttach ? 'RIG S/L' : 'JUMP';
       } else {
         this.hintEl.textContent = 'WASD: Walk to platform edge • Drag: Aim/Look';
         this.touchActionBtn.textContent = 'GO EDGE';

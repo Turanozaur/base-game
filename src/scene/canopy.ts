@@ -233,20 +233,28 @@ export class CanopyVisual {
       heightScale = 0.92;
     } else if (snapshot.deployState === 'COLLAPSED') {
       const c = snapshot.collapseProgress;
-      if (snapshot.position.y >= 0.8) {
+      const hungOnObstacle = snapshot.crashReason === 'TOWER' || snapshot.crashReason === 'POWERLINE';
+      if (hungOnObstacle) {
         spanScale = lerp(1, 0.42, c);
         chordScale = lerp(1, 0.55, c);
         heightScale = lerp(1, 0.72, c);
         this.canopyGroup.rotation.x = snapshot.canopyPitchRad * (1 - c) + c * (Math.PI * 0.44);
         this.canopyGroup.rotation.z = snapshot.canopyRollRad * (1 - c) + c * 0.18;
       } else {
-        spanScale = 1 - c * 0.28;
-        chordScale = 1 - c * 0.18;
+        spanScale = 1 - c * 0.22;
+        chordScale = 1 - c * 0.14;
         heightScale = Math.max(0.08, 1 - c * 0.92);
         this.canopyGroup.rotation.x = snapshot.canopyPitchRad * (1 - c) + c * 0.15;
         this.canopyGroup.rotation.z = snapshot.canopyRollRad * (1 - c);
       }
     }
+
+    // Hide slack lines once canopy has collapsed flat onto the ground so they never poke through the fabric
+    const hungForLines = snapshot.crashReason === 'TOWER' || snapshot.crashReason === 'POWERLINE';
+    const showLines =
+      snapshot.deployState !== 'COLLAPSED' || hungForLines || snapshot.collapseProgress < 0.7;
+    this.blackLineSegments.visible = showLines;
+    this.redLineSegments.visible = showLines;
 
     this.canopyGroup.scale.set(spanScale, heightScale, chordScale);
 
@@ -296,8 +304,8 @@ export class CanopyVisual {
     }
 
     // 4 Risers (Left Front, Left Rear, Right Front, Right Rear) from jumper shoulders
-    const shoulderY = snapshot.deployState === 'COLLAPSED' ? 0.25 : 1.38;
-    const riserTopY = shoulderY + (snapshot.deployState === 'COLLAPSED' ? 0.2 : 0.52);
+    const shoulderY = snapshot.deployState === 'COLLAPSED' ? 0.14 : 1.38;
+    const riserTopY = shoulderY + (snapshot.deployState === 'COLLAPSED' ? 0.08 : 0.52);
 
     const toWorld = (lx: number, ly: number, lz: number) =>
       new THREE.Vector3(lx, ly, lz)
