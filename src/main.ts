@@ -14,7 +14,7 @@ async function bootstrap() {
 
   const sim = new BaseJumpSimulation(
     {
-      deploymentMethod: 'hand-held',
+      deploymentMethod: 'boc',
       sliderConfig: 'slider-off',
       pcSizeInches: 42,
       bridleLengthM: 2.7,

@@ -121,15 +121,17 @@ export class WorldScene {
     // Update wind dust particles
     this.windParticles.update(dt, snapshot.position, snapshot.windAtJumper);
 
-    // 3rd-person GTA-style camera follow
+    // 3rd-person GTA-style camera follow (~10% closer on landscape phones)
+    const isLandscapePhone = this.lastWidth > this.lastHeight && this.lastHeight <= 520;
+    const distScale = isLandscapePhone ? 0.89 : 1.0;
     const targetDist =
-      snapshot.phase === 'PLATFORM'
+      (snapshot.phase === 'PLATFORM'
         ? 4.6
         : snapshot.phase === 'FREEFALL'
           ? 5.8
           : snapshot.phase === 'CANOPY' || snapshot.phase === 'DEPLOYING'
             ? 10.6
-            : 6.8;
+            : 6.8) * distScale;
 
     this.camDist = lerp(this.camDist, targetDist, dt * 4);
 

@@ -85,6 +85,7 @@ export class BaseJumpSimulation {
   private stallWarning = false;
   private isStalled = false;
   private onPlatformEdge = false;
+  private staticLineAttached = false;
 
   // Physical pendulum state for jumper swinging on the ~5m suspension lines
   private swingPitchRad = 0;
@@ -101,7 +102,7 @@ export class BaseJumpSimulation {
 
   constructor(rigConfig?: Partial<RigConfig>, windConfig?: Partial<WindConfig>) {
     this.rigConfig = {
-      deploymentMethod: 'hand-held',
+      deploymentMethod: 'boc',
       sliderConfig: 'slider-off',
       pcSizeInches: 42,
       bridleLengthM: 2.7,
@@ -120,6 +121,9 @@ export class BaseJumpSimulation {
     this.rigConfig = { ...this.rigConfig, ...config };
     if (this.phase === 'PLATFORM') {
       this.handOnPc = this.rigConfig.deploymentMethod === 'hand-held';
+      if (this.rigConfig.deploymentMethod !== 'static-line') {
+        this.staticLineAttached = false;
+      }
     }
   }
 
@@ -169,6 +173,7 @@ export class BaseJumpSimulation {
     this.stallWarning = false;
     this.isStalled = false;
     this.onPlatformEdge = false;
+    this.staticLineAttached = false;
     this.swingPitchRad = 0;
     this.swingPitchVel = 0;
     this.swingRollRad = 0;
@@ -214,20 +219,24 @@ export class BaseJumpSimulation {
     const right = this.rightXZ(input.aimYaw);
 
     const walkSpeed = 2.6;
-    const moveDir = add(scale(fwd, input.moveY), scale(right, input.moveX));
+    const moveDir = this.staticLineAttached
+      ? vec3(0, 0, 0)
+      : add(scale(fwd, input.moveY), scale(right, input.moveX));
     const moveLen = length(moveDir);
     const normMove = moveLen > 1 ? scale(moveDir, 1 / moveLen) : moveDir;
 
-    this.position.x = clamp(
-      this.position.x + normMove.x * walkSpeed * dt,
-      -PLATFORM_HALF_X_M,
-      PLATFORM_HALF_X_M
-    );
-    this.position.z = clamp(
-      this.position.z + normMove.z * walkSpeed * dt,
-      -PLATFORM_HALF_Z_M,
-      PLATFORM_HALF_Z_M
-    );
+    if (!this.staticLineAttached) {
+      this.position.x = clamp(
+        this.position.x + normMove.x * walkSpeed * dt,
+        -PLATFORM_HALF_X_M,
+        PLATFORM_HALF_X_M
+      );
+      this.position.z = clamp(
+        this.position.z + normMove.z * walkSpeed * dt,
+        -PLATFORM_HALF_Z_M,
+        PLATFORM_HALF_Z_M
+      );
+    }
     this.position.y = ANTENNA_HEIGHT_M;
     this.velocity = {
       x: normMove.x * walkSpeed,
@@ -250,6 +259,12 @@ export class BaseJumpSimulation {
     this.canopyPosition = vec3(this.position.x, this.position.y + 1.0, this.position.z);
 
     if (input.actionJustPressed && this.onPlatformEdge) {
+      // In Static Line mode, first press clips/attaches the static line at the exit; second press jumps!
+      if (this.rigConfig.deploymentMethod === 'static-line' && !this.staticLineAttached) {
+        this.staticLineAttached = true;
+        return;
+      }
+
       // Push off from the platform edge in the direction the jumper is facing
       const jumpDir = this.forwardXZ(this.headingRad);
       const outX = nearEdgeX ? Math.sign(this.position.x) * 0.4 : 0;
@@ -923,6 +938,7 @@ export class BaseJumpSimulation {
       frontRiserDeflection: this.frontRiserDeflection,
       rearRiserDeflection: this.rearRiserDeflection,
       onPlatformEdge: this.onPlatformEdge,
+      staticLineAttached: this.staticLineAttached,
     };
   }
 }
