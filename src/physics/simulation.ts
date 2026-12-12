@@ -684,12 +684,15 @@ export class BaseJumpSimulation {
     const horizAir = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
     const totalAirspeed = length(airVel);
 
-    // Progressive deep stall physics: holding full symmetrical brakes stalls the canopy (~1.8s onset)
-    // and keeps losing lift/drag over 5-7s so sink accelerates (still slower than freefall) to a crash!
+    // Progressive deep stall physics:
+    // 1) Pure full brakes (symBrake > 0.78): stalls faster -> very high sink by ~4s
+    // 2) Sustained deep braked turn (S+A/D): initially flat, then loses airspeed & lift -> worsening sink over time
     if (symBrake > 0.78 && (horizAir < 6.5 || symBrake > 0.88)) {
-      this.stallLevel = clamp(this.stallLevel + dt * 0.18, 0, 1);
+      this.stallLevel = clamp(this.stallLevel + dt * 0.34, 0, 1);
+    } else if (isBrakedTurn && avgBrake > 0.65 && (horizAir < 5.6 || (this.isStalled && horizAir < 6.2))) {
+      this.stallLevel = clamp(this.stallLevel + dt * 0.21, 0, 0.90);
     } else {
-      this.stallLevel = clamp(this.stallLevel - dt * 0.85, 0, 1);
+      this.stallLevel = clamp(this.stallLevel - dt * 0.95, 0, 1);
     }
     this.isStalled = this.stallLevel > 0.32;
     const isStalled = this.isStalled;
