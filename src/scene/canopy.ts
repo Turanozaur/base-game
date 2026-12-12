@@ -64,9 +64,9 @@ export class CanopyVisual {
   private readonly blackLineSegments: THREE.LineSegments;
   private readonly blackLinePositions = new Float32Array(36 * 2 * 3);
 
-  // 2 straight main red brake lines + 6 cascaded red upper brake lines (4 per side) = 8 red segments
+  // 2 straight main red brake lines + 8 cascaded red upper brake lines (4 symmetric rays per side) = 10 red segments
   private readonly redLineSegments: THREE.LineSegments;
-  private readonly redLinePositions = new Float32Array(8 * 2 * 3);
+  private readonly redLinePositions = new Float32Array(10 * 2 * 3);
 
   private readonly sliderMesh: THREE.Mesh;
   private readonly leftToggleMesh: THREE.Mesh;
@@ -344,18 +344,26 @@ export class CanopyVisual {
     const rightHand = rRearTop.clone().add(new THREE.Vector3(0, -snapshot.rightToggleDeflection * 0.38, 0.04));
 
     const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
-    const leftBrakeCascade = leftHand.clone().lerp(leftTailPts[2], 0.65);
-    addRedLine(leftHand, leftTailPts[2]);
-    addRedLine(leftBrakeCascade, leftTailPts[0]);
-    addRedLine(leftBrakeCascade, leftTailPts[1]);
-    addRedLine(leftBrakeCascade, leftTailPts[3]);
+    const leftTailCenter = new THREE.Vector3()
+      .add(leftTailPts[0])
+      .add(leftTailPts[1])
+      .add(leftTailPts[2])
+      .add(leftTailPts[3])
+      .multiplyScalar(0.25);
+    const leftBrakeCascade = leftHand.clone().lerp(leftTailCenter, 0.65); // ~1.7-1.8m below canopy, centered!
+    addRedLine(leftHand, leftBrakeCascade);
+    for (const tp of leftTailPts) addRedLine(leftBrakeCascade, tp);
 
     const rightTailPts = [0.35, 1.0, 2.0, 3.0].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
-    const rightBrakeCascade = rightHand.clone().lerp(rightTailPts[1], 0.65);
-    addRedLine(rightHand, rightTailPts[1]);
-    addRedLine(rightBrakeCascade, rightTailPts[0]);
-    addRedLine(rightBrakeCascade, rightTailPts[2]);
-    addRedLine(rightBrakeCascade, rightTailPts[3]);
+    const rightTailCenter = new THREE.Vector3()
+      .add(rightTailPts[0])
+      .add(rightTailPts[1])
+      .add(rightTailPts[2])
+      .add(rightTailPts[3])
+      .multiplyScalar(0.25);
+    const rightBrakeCascade = rightHand.clone().lerp(rightTailCenter, 0.65);
+    addRedLine(rightHand, rightBrakeCascade);
+    for (const tp of rightTailPts) addRedLine(rightBrakeCascade, tp);
 
     this.redLineSegments.geometry.attributes.position.needsUpdate = true;
 

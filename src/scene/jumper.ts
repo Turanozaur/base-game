@@ -37,29 +37,48 @@ export class JumperVisual {
     const padBlackMat = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.7 });
     const yellowStripeMat = new THREE.MeshStandardMaterial({ color: 0xf2c811, roughness: 0.5 });
 
-    // Torso (hips at y=0.88, shoulders at y=1.38)
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.54, 0.22), blackCloth);
+    // Athletic tapered torso (wide shoulders tapering to waist, rounded silhouette)
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.145, 0.54, 14), blackCloth);
+    torso.scale.set(1.14, 1.0, 0.68);
     torso.position.y = 1.13;
     torso.castShadow = true;
     this.bodyPivot.add(torso);
 
-    // Black Rig / Container on back with full-length vertical yellow stripe + harness straps
-    const rig = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.49, 0.15), rigBlackMat);
-    rig.position.set(0, 1.13, 0.16);
+    // Pelvis / hips blend
+    const hips = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), darkPants);
+    hips.scale.set(1.12, 0.72, 0.75);
+    hips.position.y = 0.88;
+    this.bodyPivot.add(hips);
+
+    // Rounded shoulder caps so arms blend naturally into the jacket
+    for (const sx of [-0.21, 0.21]) {
+      const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), blackCloth);
+      shoulderCap.position.set(sx, 1.34, 0);
+      this.bodyPivot.add(shoulderCap);
+    }
+
+    // Contoured Black Rig / Container on back with full-length vertical yellow stripe + harness straps
+    const rig = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.46, 0.12), rigBlackMat);
+    rig.position.set(0, 1.13, 0.155);
     rig.castShadow = true;
     this.bodyPivot.add(rig);
 
-    const yellowStripe = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.495, 0.02), yellowStripeMat);
-    yellowStripe.position.set(0, 1.13, 0.23);
+    const rigTopCap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.28, 10), rigBlackMat);
+    rigTopCap.rotation.z = Math.PI / 2;
+    rigTopCap.position.set(0, 1.36, 0.155);
+    this.bodyPivot.add(rigTopCap);
+
+    const yellowStripe = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.465, 0.015), yellowStripeMat);
+    yellowStripe.position.set(0, 1.13, 0.215);
     this.bodyPivot.add(yellowStripe);
 
     const harnessMat = new THREE.MeshStandardMaterial({ color: 0x18191d, roughness: 0.78 });
-    for (const sx of [-0.12, 0.12]) {
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.56, 0.25), harnessMat);
+    for (const sx of [-0.115, 0.115]) {
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.54, 0.22), harnessMat);
       strap.position.set(sx, 1.14, 0.01);
       this.bodyPivot.add(strap);
     }
-    const chestStrap = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.24), harnessMat);
+    const chestStrap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.036, 0.21), harnessMat);
     chestStrap.position.set(0, 1.24, 0);
     this.bodyPivot.add(chestStrap);
 
@@ -102,22 +121,23 @@ export class JumperVisual {
     helmet.castShadow = true;
     this.bodyPivot.add(helmet);
 
-    // Articulated arms (upper arm + elbow + forearm + human hands)
+    // Articulated rounded arms (CapsuleGeometry upper arm + forearm + rounded human hands)
     const makeArm = (side: -1 | 1, shoulder: THREE.Group, elbow: THREE.Group) => {
-      shoulder.position.set(side * 0.24, 1.36, 0);
-      const upperSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.27, 8), blackCloth);
-      upperSleeve.position.y = -0.135;
+      shoulder.position.set(side * 0.22, 1.34, 0);
+      const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.19, 6, 10), blackCloth);
+      upperSleeve.position.y = -0.13;
       upperSleeve.castShadow = true;
       shoulder.add(upperSleeve);
 
-      elbow.position.set(0, -0.27, 0);
-      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.038, 0.25, 8), blackCloth);
-      forearm.position.y = -0.125;
+      elbow.position.set(0, -0.26, 0);
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.18, 6, 10), blackCloth);
+      forearm.position.y = -0.12;
       forearm.castShadow = true;
       elbow.add(forearm);
 
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.095, 0.075), skinMat);
-      hand.position.y = -0.27;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), skinMat);
+      hand.scale.set(0.82, 1.18, 0.65);
+      hand.position.y = -0.265;
       elbow.add(hand);
 
       shoulder.add(elbow);
@@ -129,32 +149,37 @@ export class JumperVisual {
     this.leftArm.rotation.order = 'XYZ';
     this.rightArm.rotation.order = 'XYZ';
 
-    // Legs with knee pads, leg straps & two-tone sneakers
+    // Rounded legs with knee pads, leg straps & sculpted sneakers
     const soleMat = new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.65 });
     const makeLeg = (side: -1 | 1, target: THREE.Group) => {
-      target.position.set(side * 0.11, 0.87, 0);
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.78, 8), darkPants);
+      target.position.set(side * 0.105, 0.87, 0);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.66, 6, 12), darkPants);
       leg.position.y = -0.39;
       leg.castShadow = true;
       target.add(leg);
 
       // Harness leg strap around upper thigh
-      const legStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.05, 8), harnessMat);
+      const legStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.074, 0.045, 10), harnessMat);
       legStrap.position.y = -0.14;
       target.add(legStrap);
 
-      const kneePad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.05), padBlackMat);
-      kneePad.position.set(0, -0.38, -0.06);
+      const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), padBlackMat);
+      kneePad.scale.set(0.95, 1.15, 0.55);
+      kneePad.position.set(0, -0.38, -0.052);
       target.add(kneePad);
 
-      // Two-tone sneaker (upper + white rubber sole + toe cap)
-      const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.065, 0.21), sneakerMat);
-      shoeUpper.position.set(0, -0.805, -0.04);
+      // Sculpted sneaker (rounded upper + rubber sole)
+      const shoeUpper = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.11, 6, 10), sneakerMat);
+      shoeUpper.rotation.x = Math.PI / 2;
+      shoeUpper.scale.set(1.05, 1.0, 0.75);
+      shoeUpper.position.set(0, -0.805, -0.045);
       shoeUpper.castShadow = true;
       target.add(shoeUpper);
 
-      const shoeSole = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.028, 0.225), soleMat);
-      shoeSole.position.set(0, -0.848, -0.04);
+      const shoeSole = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.115, 4, 8), soleMat);
+      shoeSole.rotation.x = Math.PI / 2;
+      shoeSole.scale.set(1.1, 1.0, 0.32);
+      shoeSole.position.set(0, -0.842, -0.045);
       target.add(shoeSole);
       this.bodyPivot.add(target);
     };
@@ -290,9 +315,9 @@ export class JumperVisual {
       this.leftElbow.rotation.set(0.85 * (1 - trackSweep * 0.7), 0, 0);
 
       if (snapshot.deployState === 'HAND_REACH') {
-        // Reaching BACK (-X) with bent elbow to grab the orange BOC handle at bottom-right of rig
-        this.rightArm.rotation.set(-0.78, 0, 0.22);
-        this.rightElbow.rotation.set(1.15, 0, 0);
+        // Reaching BACK (-X) & slightly INWARD (-Z) right onto the orange BOC handle on the rig
+        this.rightArm.rotation.set(-0.58, 0, -0.12);
+        this.rightElbow.rotation.set(0.85, 0, 0);
       } else if (snapshot.handOnPc) {
         // Hand-held PC held forward (+X) and out to the side, elbow bent
         this.rightArm.rotation.set(1.5 + buffetA, 0, 0.85);
@@ -359,11 +384,11 @@ export class JumperVisual {
       }
     }
 
-    // Orange BOC handle on bottom-right of rig (visible in BOC mode until grabbed/pitched)
-    this.bocHandleMesh.visible = isBocMode && !snapshot.handOnPc && !snapshot.pcDeployed;
+    // Orange BOC handle on bottom-right of rig (stays visible while reaching/holding it until PC is pitched!)
+    this.bocHandleMesh.visible = isBocMode && !snapshot.pcDeployed;
 
-    // Hand-held PC visibility (or grabbed from BOC)
-    this.handPcMesh.visible = snapshot.handOnPc && !snapshot.pcDeployed;
+    // Hand-held PC visibility (ONLY in hand-held mode, NOT outside rig during BOC pocket reach)
+    this.handPcMesh.visible = !isBocMode && snapshot.handOnPc && !snapshot.pcDeployed;
 
     // Stashbag visible in right hand once canopy is packed post-landing
     this.stashBagMesh.visible = snapshot.canopyPacked;
