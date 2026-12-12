@@ -261,7 +261,7 @@ export class CanopyVisual {
         cell.scale.set(1, 1, 1);
       }
 
-      // Deflect ONLY the rear trailing edge (z > 0.15) downward, keeping the nose rigid!
+      // Deflect ONLY the rear trailing edge (z > 0.05) downward, keeping the nose & body rigid!
       const toggleDefl =
         i < 3
           ? snapshot.leftToggleDeflection
@@ -276,9 +276,9 @@ export class CanopyVisual {
         const idx = v * 3;
         const bz = baseArr[idx + 2];
         const by = baseArr[idx + 1];
-        if (bz > 0.15 && toggleDefl > 0.005) {
-          const tailFactor = Math.pow((bz - 0.15) / (CHORD * 0.5 - 0.15), 1.4);
-          arr[idx + 1] = by - tailFactor * toggleDefl * 0.52;
+        if (bz > 0.05 && toggleDefl > 0.005) {
+          const tailFactor = Math.pow((bz - 0.05) / (CHORD * 0.5 - 0.05), 1.3);
+          arr[idx + 1] = by - tailFactor * toggleDefl * 0.72;
         } else {
           arr[idx + 1] = by;
         }

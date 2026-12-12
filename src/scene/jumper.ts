@@ -366,6 +366,23 @@ export class JumperVisual {
           this.bodyPivot.rotation.set(Math.PI * 0.48, 0.3, 0.4);
           this.bodyPivot.position.y = 0.22;
         }
+      } else if (snapshot.landingOutcome === 'PLF' && snapshot.postLandingTime < 2.1) {
+        // Hard landing (GTA-style fall onto ground, then get back up!)
+        const t = snapshot.postLandingTime;
+        if (t < 1.2) {
+          const fallT = Math.min(1, t / 0.35);
+          this.bodyPivot.rotation.set(fallT * Math.PI * 0.46, 0.2 * fallT, 0.28 * fallT);
+          this.bodyPivot.position.y = 0.22 * fallT;
+          this.leftArm.rotation.set(0.6 * fallT, 0, -0.5 * fallT);
+          this.rightArm.rotation.set(0.6 * fallT, 0, 0.5 * fallT);
+        } else {
+          const standT = Math.min(1, (t - 1.2) / 0.85);
+          const inv = 1 - standT;
+          this.bodyPivot.rotation.set(inv * Math.PI * 0.46, 0.2 * inv, 0.28 * inv);
+          this.bodyPivot.position.y = 0.22 * inv;
+          this.leftArm.rotation.set(0.6 * inv, 0, -0.5 * inv);
+          this.rightArm.rotation.set(0.6 * inv, 0, 0.5 * inv);
+        }
       } else if (!snapshot.canopyPacked) {
         // Packing canopy on the ground (~3s)
         const packBob = Math.sin(timeSec * 6) * 0.12;

@@ -614,20 +614,20 @@ export class BaseJumpSimulation {
     // Equilibrium Angle-of-Attack aerodynamics tuned for ~2:1 BASE canopy glide (~10 m/s forward, ~5 m/s sink)
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
     const effectiveAoA = clamp(
-      glideAngleRad + symBrake * 0.25 - this.frontRiserDeflection * 0.28 - bankMag * 0.34,
-      -0.38,
+      glideAngleRad + symBrake * 0.25 - this.frontRiserDeflection * 0.42 - bankMag * 0.34,
+      -0.45,
       0.9
     );
 
     const canopyArea = 20.5;
-    let cl = clamp(0.14 + effectiveAoA * 1.28, 0.05, 1.3);
-    let cd = 0.27 + avgBrake * 0.44 + this.frontRiserDeflection * 0.04 + bankMag * 0.34;
+    let cl = clamp(0.14 + effectiveAoA * 1.28, 0.04, 1.3);
+    let cd = 0.27 + avgBrake * 0.44 + this.frontRiserDeflection * 0.02 + bankMag * 0.34;
 
     if (isStalled) {
-      // Stalled canopy loses lift, stops flying forward, and drops hard!
-      const stallFactor = clamp((this.stallLevel - 0.4) / 0.6, 0, 1);
-      cl *= lerp(1.0, 0.16, stallFactor);
-      cd *= lerp(1.0, 1.75, stallFactor);
+      // Stalled canopy loses lift and collapses area -> drops hard (10-13 m/s sink)!
+      const stallFactor = clamp((this.stallLevel - 0.5) / 0.5, 0, 1);
+      cl *= lerp(1.0, 0.1, stallFactor);
+      cd *= lerp(1.0, 0.65, stallFactor);
     }
 
     // Dynamic pressure
@@ -681,10 +681,10 @@ export class BaseJumpSimulation {
 
     this.position = add(this.position, scale(this.velocity, dt));
 
-    // Pitch visual: symmetrical flare/stall rocks canopy tail down (+pitch); turns & front risers pitch nose DOWN (-)
+    // Pitch visual: keep main canopy level on brakes (trailing edge bends instead!); dive nose down on front risers/turns
     const targetPitch = isStalled
-      ? 0.38
-      : symBrake * 0.24 - this.frontRiserDeflection * 0.34 - bankMag * 0.32;
+      ? 0.32
+      : symBrake * 0.06 - this.frontRiserDeflection * 0.36 - bankMag * 0.28;
     this.canopyPitchRad = lerp(this.canopyPitchRad, targetPitch, dt * 4.5);
     this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
@@ -724,7 +724,8 @@ export class BaseJumpSimulation {
 
     if (this.phase === 'LANDED') {
       this.packTimer += dt;
-      if (this.packTimer >= 3.0) {
+      const packDoneTime = this.landingOutcome === 'PLF' ? 4.4 : 3.0;
+      if (this.packTimer >= packDoneTime) {
         this.canopyPacked = true;
       }
 
@@ -804,11 +805,11 @@ export class BaseJumpSimulation {
         this.phase = 'CRASHED';
         this.landingOutcome = 'CRASH';
         this.deployState = 'COLLAPSED';
-      } else if (sinkRate <= 4.3 && horizSpeed <= 9.5) {
+      } else if (sinkRate <= 3.9 && horizSpeed <= 9.0) {
         this.phase = 'LANDED';
         this.landingOutcome = 'CLEAN';
         this.deployState = 'COLLAPSED';
-      } else if (sinkRate <= 6.8 && horizSpeed <= 13.5) {
+      } else if (sinkRate <= 6.2 && horizSpeed <= 12.2) {
         this.phase = 'LANDED';
         this.landingOutcome = 'PLF';
         this.deployState = 'COLLAPSED';
@@ -847,6 +848,7 @@ export class BaseJumpSimulation {
       sliderProgress: this.sliderProgress,
       collapseProgress: this.collapseProgress,
       canopyPacked: this.canopyPacked,
+      postLandingTime: this.packTimer,
       pcPosition: { ...this.pcPosition },
       pcDeployed: this.pcDeployed,
       handOnPc: this.handOnPc,
