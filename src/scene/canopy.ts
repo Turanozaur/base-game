@@ -7,7 +7,7 @@ const CELL_WIDTH = 1.02; // slightly wider than arc step so adjacent ribs overla
 const ARC_STEP = 0.96;
 const ARCH_RADIUS = 8.4;
 const CHORD = 3.05;
-const CELL_HEIGHT = 0.78; // thicker nose/airfoil profile
+const CELL_HEIGHT = 0.68; // sleek pressurized BASE canopy thickness
 
 /**
  * Builds a single pressurized ram-air cell with pillowed upper/lower lobes,
@@ -266,7 +266,7 @@ export class CanopyVisual {
         cell.scale.set(1, 1, 1);
       }
 
-      // Deflect ONLY the rear ~30% trailing edge (z > 0.55) downward, keeping the front 70% rigid!
+      // Deflect ONLY the rear ~24% trailing edge (z > 0.78) on a tight fabric curl radius!
       const toggleDefl =
         i < 3
           ? snapshot.leftToggleDeflection
@@ -281,11 +281,14 @@ export class CanopyVisual {
         const idx = v * 3;
         const bz = baseArr[idx + 2];
         const by = baseArr[idx + 1];
-        if (bz > 0.55 && toggleDefl > 0.005) {
-          const tailFactor = Math.pow((bz - 0.55) / (CHORD * 0.5 - 0.55), 1.25);
-          arr[idx + 1] = by - tailFactor * toggleDefl * 0.68;
+        if (bz > 0.78 && toggleDefl > 0.005) {
+          const u = (bz - 0.78) / (CHORD * 0.5 - 0.78);
+          const curl = Math.pow(u, 2.35);
+          arr[idx + 1] = by - curl * toggleDefl * 0.74;
+          arr[idx + 2] = bz - curl * toggleDefl * 0.14; // tight fabric curl slightly forward as it pulls down
         } else {
           arr[idx + 1] = by;
+          arr[idx + 2] = bz;
         }
       }
       posAttr.needsUpdate = true;
