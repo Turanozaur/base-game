@@ -18,7 +18,7 @@
   - Realistic human landing thresholds: `CLEAN` (`<= 4.2 m/s` sink, `<= 7.5 m/s` horiz), `PLF` (`<= 6.0 m/s` sink, `<= 10.5 m/s` horiz), `CRASH` above that.
   - Post-landing collapse: canopy deflates softly (`collapseProgress` + wind drift while airborne), settles onto `groundY`, and hides slack lines so they never poke through the top skin.
 - **Static-Line rigging**:
-  - 4.5s kneeling animation at the exit edge: ties thin dark anchor rope to the exit pin/rail, then ties a small breakcord loop onto the bridle ~1.05m from the pilot chute.
+  - 2.4s one-knee kneeling animation at the exit edge: ties thin dark anchor rope to the exit pin/rail, then ties a small breakcord loop onto the bridle ~1.05m from the pilot chute.
 - **Camera**:
   - GTA-style 3rd-person orbit camera that follows behind during flight, leads slightly into turns, delivers a crisp opening shock jolt scaled by freefall delay, and clamps above `getGroundHeightAt(camX, camZ)` (and above cliff lips) so it never clips underground.
 - **Workflow**:

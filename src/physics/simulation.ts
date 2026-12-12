@@ -89,7 +89,7 @@ export class BaseJumpSimulation {
   private staticLineAttached = false;
   private staticLineRiggingTimer = 0;
   private staticLineAnchor: Vec3 = vec3(0, ANTENNA_HEIGHT_M + 0.8, 0);
-  private static readonly STATIC_LINE_RIG_DURATION = 4.5;
+  private static readonly STATIC_LINE_RIG_DURATION = 2.4;
 
   // Physical pendulum state for jumper swinging on the ~5m suspension lines
   private swingPitchRad = 0;
@@ -293,7 +293,7 @@ export class BaseJumpSimulation {
     this.canopyPosition = vec3(this.position.x, this.position.y + 1.0, this.position.z);
 
     if (input.actionJustPressed && this.onPlatformEdge) {
-      // In Static Line mode, first press starts 4.5s kneeling rigging at the exit anchor; second press jumps!
+      // In Static Line mode, first press starts 2.4s kneeling rigging at the exit anchor; second press jumps!
       if (this.rigConfig.deploymentMethod === 'static-line' && !this.staticLineAttached) {
         this.staticLineRiggingTimer = BaseJumpSimulation.STATIC_LINE_RIG_DURATION;
         return;

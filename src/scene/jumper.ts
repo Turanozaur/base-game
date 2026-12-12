@@ -12,6 +12,8 @@ export class JumperVisual {
   private readonly rightElbow = new THREE.Group();
   private readonly leftLeg = new THREE.Group();
   private readonly rightLeg = new THREE.Group();
+  private readonly leftKnee = new THREE.Group();
+  private readonly rightKnee = new THREE.Group();
 
   private readonly handPcMesh: THREE.Mesh;
   private readonly bocHandleMesh: THREE.Mesh;
@@ -175,40 +177,48 @@ export class JumperVisual {
 
     // Rounded legs with natural thigh/pant thickness, knee pads, leg straps & sculpted sneakers
     const soleMat = new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.65 });
-    const makeLeg = (side: -1 | 1, target: THREE.Group) => {
+    const makeLeg = (side: -1 | 1, target: THREE.Group, knee: THREE.Group) => {
       target.position.set(side * 0.095, 0.86, 0);
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.084, 0.64, 6, 12), darkPants);
-      leg.position.y = -0.39;
-      leg.castShadow = true;
-      target.add(leg);
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.084, 0.25, 6, 12), darkPants);
+      thigh.position.y = -0.2;
+      thigh.castShadow = true;
+      target.add(thigh);
 
       // Harness leg strap around upper thigh
       const legStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.089, 0.089, 0.045, 10), harnessMat);
       legStrap.position.y = -0.14;
       target.add(legStrap);
 
+      knee.position.set(0, -0.39, 0);
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.27, 6, 12), darkPants);
+      shin.position.y = -0.2;
+      shin.castShadow = true;
+      knee.add(shin);
+
       const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.064, 8, 8), padBlackMat);
       kneePad.scale.set(0.95, 1.15, 0.55);
-      kneePad.position.set(0, -0.38, -0.068);
-      target.add(kneePad);
+      kneePad.position.set(0, 0.01, -0.068);
+      knee.add(kneePad);
 
       // Sculpted sneaker (rounded upper + rubber sole)
       const shoeUpper = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.11, 6, 10), sneakerMat);
       shoeUpper.rotation.x = Math.PI / 2;
       shoeUpper.scale.set(1.05, 1.0, 0.75);
-      shoeUpper.position.set(0, -0.805, -0.045);
+      shoeUpper.position.set(0, -0.415, -0.045);
       shoeUpper.castShadow = true;
-      target.add(shoeUpper);
+      knee.add(shoeUpper);
 
       const shoeSole = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.115, 4, 8), soleMat);
       shoeSole.rotation.x = Math.PI / 2;
       shoeSole.scale.set(1.1, 1.0, 0.32);
-      shoeSole.position.set(0, -0.842, -0.045);
-      target.add(shoeSole);
+      shoeSole.position.set(0, -0.452, -0.045);
+      knee.add(shoeSole);
+
+      target.add(knee);
       this.bodyPivot.add(target);
     };
-    makeLeg(-1, this.leftLeg);
-    makeLeg(1, this.rightLeg);
+    makeLeg(-1, this.leftLeg, this.leftKnee);
+    makeLeg(1, this.rightLeg, this.rightKnee);
 
     // Compact packed 46" Orange PC in hand (when hand-held or BOC hold)
     const pcMat = new THREE.MeshStandardMaterial({
@@ -319,22 +329,25 @@ export class JumperVisual {
     // Limb poses by phase (+X rotation swings -Y limb FORWARD toward -Z!)
     if (snapshot.phase === 'PLATFORM') {
       if (snapshot.staticLineRiggingTimer > 0) {
-        // 4.5s kneeling rigging animation: kneel on one knee, tie anchor rope to pin, then tie breakcord to bridle
+        // 2.4s natural one-knee kneel: front foot planted flat, back knee on ground, tie anchor + breakcord
         const p = snapshot.staticLineRiggingProgress;
-        const kneelIn = Math.min(1, p / 0.14);
-        const standOut = p > 0.86 ? 1 - (p - 0.86) / 0.14 : 1;
+        const kneelIn = Math.min(1, p / 0.22);
+        const standOut = p > 0.80 ? Math.max(0, 1 - (p - 0.80) / 0.20) : 1;
         const crouch = Math.sin(Math.min(kneelIn, standOut) * Math.PI * 0.5);
 
-        this.bodyPivot.position.y = -0.44 * crouch;
-        this.bodyPivot.rotation.x = 0.28 * crouch;
-        this.leftLeg.rotation.set(0.95 * crouch, 0, 0);
-        this.rightLeg.rotation.set(-0.85 * crouch, 0, 0);
+        this.bodyPivot.position.y = -0.41 * crouch;
+        this.bodyPivot.position.z = 0.06 * crouch;
+        this.bodyPivot.rotation.x = -0.22 * crouch;
+        this.leftLeg.rotation.set(1.32 * crouch, 0, 0);
+        this.leftKnee.rotation.set(-1.32 * crouch, 0, 0);
+        this.rightLeg.rotation.set(-0.14 * crouch, 0, 0);
+        this.rightKnee.rotation.set(-1.42 * crouch, 0, 0);
 
-        const tieMotion = Math.sin(timeSec * 11) * 0.12 * crouch;
-        if (p < 0.48) {
-          // Tying thin anchor rope at the iron pin / rail
-          this.leftArm.rotation.set(1.05 * crouch + tieMotion, 0, -0.15);
-          this.rightArm.rotation.set(1.12 * crouch - tieMotion, 0, 0.15);
+        const tieMotion = Math.sin(timeSec * 13) * 0.11 * crouch;
+        if (p < 0.52) {
+          // Tying thin anchor rope at the exit pin / rail
+          this.leftArm.rotation.set(1.02 * crouch + tieMotion, 0, -0.15);
+          this.rightArm.rotation.set(1.08 * crouch - tieMotion, 0, 0.15);
           this.leftElbow.rotation.set(0.55 * crouch, 0, 0);
           this.rightElbow.rotation.set(0.55 * crouch, 0, 0);
         } else {
@@ -349,6 +362,8 @@ export class JumperVisual {
         const walkSwing = speed > 0.1 ? Math.sin(timeSec * 10) * 0.52 : 0;
         this.leftLeg.rotation.set(walkSwing, 0, 0);
         this.rightLeg.rotation.set(-walkSwing, 0, 0);
+        this.leftKnee.rotation.set(0, 0, 0);
+        this.rightKnee.rotation.set(0, 0, 0);
         this.leftArm.rotation.set(-walkSwing * 0.7, 0, -0.08);
         this.leftElbow.rotation.set(0.25, 0, 0);
         if (snapshot.handOnPc) {
@@ -371,6 +386,8 @@ export class JumperVisual {
       // Knees bent slightly upward in belly-fly arch
       this.leftLeg.rotation.set(-0.42 + exitKick + buffetA, 0, -0.24);
       this.rightLeg.rotation.set(-0.42 - exitKick + buffetB, 0, 0.24);
+      this.leftKnee.rotation.set(-0.5, 0, 0);
+      this.rightKnee.rotation.set(-0.5, 0, 0);
 
       // First 2 seconds: ALWAYS belly-fly pose (arms forward & out, elbows bent).
       // From 2.0s to 3.5s+: smoothly sweep arms back into tracking if pitching forward (W).
@@ -410,6 +427,8 @@ export class JumperVisual {
       }
       this.leftLeg.rotation.set(0.2, 0, -0.08);
       this.rightLeg.rotation.set(0.2, 0, 0.08);
+      this.leftKnee.rotation.set(-0.22, 0, 0);
+      this.rightKnee.rotation.set(-0.22, 0, 0);
     } else if (snapshot.phase === 'CANOPY') {
       // Full toggle range: straight UP (pull=0) -> elbows bend past shoulders (pull=0.5) -> straight DOWN at hips (pull=1)
       // Plus subtle pull toward shoulders when pulling front risers!
@@ -441,6 +460,8 @@ export class JumperVisual {
 
       this.leftLeg.rotation.set(0.25, 0, -0.08);
       this.rightLeg.rotation.set(0.25, 0, 0.08);
+      this.leftKnee.rotation.set(-0.22, 0, 0);
+      this.rightKnee.rotation.set(-0.22, 0, 0);
     } else {
       // LANDED (walkable on ground!) or CRASHED
       this.leftElbow.rotation.set(0.2, 0, 0);
@@ -477,6 +498,8 @@ export class JumperVisual {
         this.bodyPivot.rotation.set(0.45, 0, 0);
         this.leftLeg.rotation.set(-0.35, 0, 0);
         this.rightLeg.rotation.set(-0.35, 0, 0);
+        this.leftKnee.rotation.set(-0.6, 0, 0);
+        this.rightKnee.rotation.set(-0.6, 0, 0);
         this.leftArm.rotation.set(0.8 + packBob, 0, -0.15);
         this.rightArm.rotation.set(0.8 - packBob, 0, 0.15);
       } else {
@@ -484,6 +507,8 @@ export class JumperVisual {
         const walkSwing = speed > 0.1 ? Math.sin(timeSec * 10) * 0.52 : 0;
         this.leftLeg.rotation.set(walkSwing, 0, 0);
         this.rightLeg.rotation.set(-walkSwing, 0, 0);
+        this.leftKnee.rotation.set(0, 0, 0);
+        this.rightKnee.rotation.set(0, 0, 0);
         this.leftArm.rotation.set(-walkSwing * 0.7, 0, -0.08);
         this.rightArm.rotation.set(walkSwing * 0.7, 0, 0.08);
       }
