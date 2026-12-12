@@ -351,6 +351,20 @@ function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
     beaconLights.push(bulb);
   }
 
+  // Small ~3m weathered metal shack right against the SE side of the tower base (used to climb onto the ladder!)
+  const shackMat = new THREE.MeshStandardMaterial({
+    map: rustyTex,
+    color: 0x695e54,
+    metalness: 0.45,
+    roughness: 0.78,
+  });
+  const shack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.0, 2.5), shackMat);
+  shack.position.set(5.2, 1.5, 6.2);
+  shack.rotation.y = -0.35;
+  shack.castShadow = true;
+  shack.receiveShadow = true;
+  tower.add(shack);
+
   // Antenna legs sit directly in the steppe earth (no concrete pad)
   return tower;
 }
@@ -485,12 +499,15 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
 
   // Black Nissan Tiida parked along the curving dirt road South-Southwest of the antenna
   const car = createBlackNissanTiida();
-  car.position.set(-16, 0, 35);
+  car.position.set(-12, 0, 32);
   car.rotation.y = 0.85;
   scene.add(car);
 
-  // High-Voltage Power Lines (ЛЭП) along the Eastern NNE-SSW corridor (~110m East of antenna)
+  // High-Voltage Power Lines (ЛЭП) along the Eastern NNE-SSW corridor (~135m East of antenna)
   buildPowerLines(scene);
+
+  // Kokterek Center of Space Communication (~215m-410m North: perimeter fence + white circular complex)
+  buildSpaceCenter(scene);
 
   // Scattered low-poly steppe scrub bushes & dry grass tufts (InstancedMesh)
   const bushMat = new THREE.MeshStandardMaterial({ color: 0x5c5338, roughness: 0.95 });
@@ -640,6 +657,70 @@ function buildPowerLines(scene: THREE.Scene): void {
       const wireGeo = new THREE.BufferGeometry().setFromPoints(pts);
       scene.add(new THREE.Line(wireGeo, wireMat));
     }
+  }
+}
+
+function buildSpaceCenter(scene: THREE.Scene): void {
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xa69d8e, roughness: 0.92 });
+  const whiteBldgMat = new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.72 });
+  const dishMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f0, roughness: 0.45, metalness: 0.25 });
+
+  // Perimeter fence of Kokterek Space Center (~210m-250m North of antenna, matching satellite polygon)
+  const fencePts: [number, number][] = [
+    [-210, -295],
+    [15, -215],
+    [220, -230],
+    [275, -395],
+    [-195, -455],
+  ];
+
+  for (let i = 0; i < fencePts.length; i++) {
+    const [x1, z1] = fencePts[i];
+    const [x2, z2] = fencePts[(i + 1) % fencePts.length];
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(len, 2.6, 0.45), wallMat);
+    wall.position.set((x1 + x2) * 0.5, 1.3, (z1 + z2) * 0.5);
+    wall.rotation.y = -Math.atan2(dz, dx);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    scene.add(wall);
+  }
+
+  // Main white circular Space Communication Center plaza/building (~410m North)
+  const ringPlaza = new THREE.Mesh(
+    new THREE.RingGeometry(24, 34, 32),
+    whiteBldgMat
+  );
+  ringPlaza.rotation.x = -Math.PI / 2;
+  ringPlaza.position.set(-25, 0.08, -405);
+  scene.add(ringPlaza);
+
+  const centerDome = new THREE.Mesh(
+    new THREE.CylinderGeometry(14, 16, 8, 24),
+    whiteBldgMat
+  );
+  centerDome.position.set(-25, 4, -405);
+  centerDome.castShadow = true;
+  scene.add(centerDome);
+
+  // Two white satellite dishes inside the compound
+  for (const [dx, dz] of [
+    [-55, -385],
+    [12, -392],
+  ]) {
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.2, 6, 8), wallMat);
+    ped.position.set(dx, 3, dz);
+    scene.add(ped);
+
+    const dish = new THREE.Mesh(
+      new THREE.SphereGeometry(6.5, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.38),
+      dishMat
+    );
+    dish.position.set(dx, 7.2, dz);
+    dish.rotation.x = Math.PI * 0.72;
+    scene.add(dish);
   }
 }
 

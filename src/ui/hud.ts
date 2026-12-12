@@ -112,6 +112,11 @@ export class GameHud {
     `;
     root.appendChild(hud);
 
+    const watermark = document.createElement('div');
+    watermark.className = 'watermark';
+    watermark.textContent = '© Turanozaur';
+    root.appendChild(watermark);
+
     // Location selector modal shown at game start
     this.locationScreen = document.createElement('div');
     this.locationScreen.className = 'location-screen';
