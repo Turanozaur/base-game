@@ -251,17 +251,17 @@ export class CanopyVisual {
       const dist = Math.abs(idxFromCenter);
 
       if (snapshot.deployState === 'LINE_STRETCH') {
-        cell.scale.set(0.7, 0.5, 0.8);
+        cell.scale.set(1, 0.45, 0.75);
       } else if (snapshot.deployState === 'INFLATING') {
-        // Center cell inflates first, outer cells peel open sequentially!
+        // Keep cell.scale.x = 1 so cells NEVER separate with air gaps; inflate height & chord center-out!
         const startT = dist * 0.16;
-        const cellT = clamp((snapshot.inflationProgress - startT) / (1 - startT * 0.75), 0.12, 1);
-        cell.scale.set(0.65 + cellT * 0.35, 0.35 + cellT * 0.65, 0.5 + cellT * 0.5);
+        const cellT = clamp((snapshot.inflationProgress - startT) / (1 - startT * 0.75), 0.1, 1);
+        cell.scale.set(1, 0.35 + cellT * 0.65, 0.45 + cellT * 0.55);
       } else {
         cell.scale.set(1, 1, 1);
       }
 
-      // Deflect ONLY the rear trailing edge (z > 0.05) downward, keeping the nose & body rigid!
+      // Deflect ONLY the rear ~30% trailing edge (z > 0.55) downward, keeping the front 70% rigid!
       const toggleDefl =
         i < 3
           ? snapshot.leftToggleDeflection
@@ -276,9 +276,9 @@ export class CanopyVisual {
         const idx = v * 3;
         const bz = baseArr[idx + 2];
         const by = baseArr[idx + 1];
-        if (bz > 0.05 && toggleDefl > 0.005) {
-          const tailFactor = Math.pow((bz - 0.05) / (CHORD * 0.5 - 0.05), 1.3);
-          arr[idx + 1] = by - tailFactor * toggleDefl * 0.72;
+        if (bz > 0.55 && toggleDefl > 0.005) {
+          const tailFactor = Math.pow((bz - 0.55) / (CHORD * 0.5 - 0.55), 1.25);
+          arr[idx + 1] = by - tailFactor * toggleDefl * 0.68;
         } else {
           arr[idx + 1] = by;
         }
@@ -325,9 +325,10 @@ export class CanopyVisual {
 
     // 4 main lines per riser -> straight A/C lines + straight B/D cascades ~1.5m below canopy
     const spanOffsets = [-3.0, -2.0, -1.0, -0.35, 0.35, 1.0, 2.0, 3.0];
-    const getCanopyAttach = (spanIdx: number, chordZ: number) => {
+    const getCanopyAttach = (spanIdx: number, chordZ: number, tailDrop = 0) => {
       const lx = spanIdx * CELL_WIDTH * 0.98;
-      const ly = -Math.abs(spanIdx) * Math.abs(spanIdx) * 0.095 - CELL_HEIGHT * 0.38;
+      // Attach cleanly below the lower skin (taking arch tilt & tail deflection into account) so lines never poke through cells
+      const ly = -Math.abs(spanIdx) * Math.abs(spanIdx) * 0.095 - CELL_HEIGHT * 0.56 - tailDrop;
       const pt = new THREE.Vector3(lx, ly, chordZ);
       this.canopyGroup.localToWorld(pt);
       return pt;
@@ -370,7 +371,9 @@ export class CanopyVisual {
     const leftHand = lRearTop.clone().add(new THREE.Vector3(0, -0.05 - snapshot.leftToggleDeflection * 0.82, 0.04));
     const rightHand = rRearTop.clone().add(new THREE.Vector3(0, -0.05 - snapshot.rightToggleDeflection * 0.82, 0.04));
 
-    const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
+    const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) =>
+      getCanopyAttach(idx, CHORD * 0.46, snapshot.leftToggleDeflection * 0.58)
+    );
     const leftTailCenter = new THREE.Vector3()
       .add(leftTailPts[0])
       .add(leftTailPts[1])
@@ -381,7 +384,9 @@ export class CanopyVisual {
     addRedLine(leftHand, leftBrakeCascade);
     for (const tp of leftTailPts) addRedLine(leftBrakeCascade, tp);
 
-    const rightTailPts = [0.35, 1.0, 2.0, 3.0].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
+    const rightTailPts = [0.35, 1.0, 2.0, 3.0].map((idx) =>
+      getCanopyAttach(idx, CHORD * 0.46, snapshot.rightToggleDeflection * 0.58)
+    );
     const rightTailCenter = new THREE.Vector3()
       .add(rightTailPts[0])
       .add(rightTailPts[1])

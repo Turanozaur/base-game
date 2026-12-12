@@ -685,10 +685,10 @@ export class BaseJumpSimulation {
 
     this.position = add(this.position, scale(this.velocity, dt));
 
-    // Pitch visual: keep main canopy level on brakes (trailing edge bends instead!); dive nose down on front risers/turns
+    // Pitch visual: keep main canopy level on brakes (only trailing edge bends!); dive nose down on front risers/turns
     const targetPitch = isStalled
       ? 0.32
-      : symBrake * 0.06 - this.frontRiserDeflection * 0.36 - bankMag * 0.28;
+      : -this.frontRiserDeflection * 0.36 - bankMag * 0.28;
     this.canopyPitchRad = lerp(this.canopyPitchRad, targetPitch, dt * 4.5);
     this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
