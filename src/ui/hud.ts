@@ -83,7 +83,6 @@ export class GameHud {
 
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
           <div style="display:flex;gap:6px;">
-            <button class="compact-toggle-btn ${this.input.isTouchDevice ? '' : 'hidden'}" id="btn-landscape">⛶ Landscape</button>
             <button class="compact-toggle-btn" id="btn-location">Spot</button>
             <button class="compact-toggle-btn" id="btn-toggle-setup">${this.setupExpanded ? 'Hide Rig' : 'Rig & Wind'}</button>
           </div>
@@ -204,25 +203,7 @@ export class GameHud {
       this.locationScreen.classList.add('hidden');
     });
 
-    hud.querySelector('#btn-landscape')?.addEventListener('click', () => {
-      void this.tryLockLandscape();
-    });
-
     this.postLandingEl.querySelector('#btn-jump-again')!.addEventListener('click', () => this.callbacks.onReset());
-  }
-
-  private async tryLockLandscape(): Promise<void> {
-    try {
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-      }
-      const orient = screen.orientation as unknown as { lock?: (mode: string) => Promise<void> };
-      if (orient?.lock) {
-        await orient.lock('landscape');
-      }
-    } catch {
-      // iOS Safari / desktop browsers ignore orientation lock; user can rotate manually
-    }
   }
 
   private bindSetupControls(hud: HTMLElement, initialRig: RigConfig): void {

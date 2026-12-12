@@ -681,9 +681,9 @@ export class BaseJumpSimulation {
 
     this.position = add(this.position, scale(this.velocity, dt));
 
-    // Pitch visual: only symmetrical flare pitches nose UP (+); deep turns & front risers pitch nose DOWN (-)
+    // Pitch visual: symmetrical flare/stall rocks canopy tail down (+pitch); turns & front risers pitch nose DOWN (-)
     const targetPitch = isStalled
-      ? -0.35
+      ? 0.38
       : symBrake * 0.24 - this.frontRiserDeflection * 0.34 - bankMag * 0.32;
     this.canopyPitchRad = lerp(this.canopyPitchRad, targetPitch, dt * 4.5);
     this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);

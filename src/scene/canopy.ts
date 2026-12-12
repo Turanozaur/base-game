@@ -59,6 +59,7 @@ export class CanopyVisual {
   public readonly root = new THREE.Group();
   public readonly canopyGroup = new THREE.Group();
   private readonly cellMeshes: THREE.Mesh[] = [];
+  private readonly cellBasePositions: Float32Array[] = [];
 
   // 4 risers + 16 straight A/C lines + 16 cascaded B/D lines = 36 black segments
   private readonly blackLineSegments: THREE.LineSegments;
@@ -95,13 +96,18 @@ export class CanopyVisual {
       side: THREE.DoubleSide,
     });
 
-    const cellGeo = createPillowedCellGeometry();
+    const baseCellGeo = createPillowedCellGeometry();
 
     // Build 7-cell Apex FLIK with arched span, open nose mouths & 4 bottom-skin vents
     for (let i = 0; i < NUM_CELLS; i++) {
       const idxFromCenter = i - 3; // -3..+3
       const isCenter = i === 3;
       const mat = isCenter ? blueCenterFabric : blackFabric;
+
+      // Per-cell cloned geometry so steering lines deform ONLY the rear trailing edge!
+      const cellGeo = baseCellGeo.clone();
+      const posAttr = cellGeo.attributes.position as THREE.BufferAttribute;
+      this.cellBasePositions.push(new Float32Array(posAttr.array as Float32Array));
 
       const cell = new THREE.Mesh(cellGeo, mat);
       const archAngle = idxFromCenter * 0.115;
@@ -238,7 +244,7 @@ export class CanopyVisual {
 
     this.canopyGroup.scale.set(spanScale, heightScale, chordScale);
 
-    // Center-out sequential cell inflation + tail deflection on toggles
+    // Center-out sequential cell inflation + realistic trailing-edge-only toggle deflection!
     for (let i = 0; i < NUM_CELLS; i++) {
       const cell = this.cellMeshes[i];
       const idxFromCenter = i - 3;
@@ -255,13 +261,29 @@ export class CanopyVisual {
         cell.scale.set(1, 1, 1);
       }
 
-      if (i < 3) {
-        cell.rotation.x = snapshot.leftToggleDeflection * 0.22;
-      } else if (i > 3) {
-        cell.rotation.x = snapshot.rightToggleDeflection * 0.22;
-      } else {
-        cell.rotation.x = (snapshot.leftToggleDeflection + snapshot.rightToggleDeflection) * 0.08;
+      // Deflect ONLY the rear trailing edge (z > 0.15) downward, keeping the nose rigid!
+      const toggleDefl =
+        i < 3
+          ? snapshot.leftToggleDeflection
+          : i > 3
+            ? snapshot.rightToggleDeflection
+            : (snapshot.leftToggleDeflection + snapshot.rightToggleDeflection) * 0.5;
+
+      const posAttr = cell.geometry.attributes.position as THREE.BufferAttribute;
+      const arr = posAttr.array as Float32Array;
+      const baseArr = this.cellBasePositions[i];
+      for (let v = 0; v < posAttr.count; v++) {
+        const idx = v * 3;
+        const bz = baseArr[idx + 2];
+        const by = baseArr[idx + 1];
+        if (bz > 0.15 && toggleDefl > 0.005) {
+          const tailFactor = Math.pow((bz - 0.15) / (CHORD * 0.5 - 0.15), 1.4);
+          arr[idx + 1] = by - tailFactor * toggleDefl * 0.52;
+        } else {
+          arr[idx + 1] = by;
+        }
       }
+      posAttr.needsUpdate = true;
     }
 
     // 4 Risers (Left Front, Left Rear, Right Front, Right Rear) from jumper shoulders
