@@ -1,35 +1,56 @@
 import * as THREE from 'three';
-import { lerp, type PhysicsSnapshot } from '../physics';
+import { clamp, lerp, type PhysicsSnapshot } from '../physics';
 import { createCanopyRipstopTexture } from './textures';
 
 const NUM_CELLS = 7;
-const CELL_WIDTH = 0.96; // 7 * 0.96 = ~6.7m span
+const CELL_WIDTH = 0.98; // 7 * 0.98 = ~6.86m span
 const CHORD = 2.95;
-const CELL_HEIGHT = 0.58;
+const CELL_HEIGHT = 0.62;
 
-/** Creates a smooth cambered ram-air parachute cell geometry with pillowed top & open nose */
-function createAirfoilCellGeometry(): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
+/**
+ * Builds a single pressurized ram-air cell with pillowed upper/lower lobes
+ * (pinched at the left/right load-bearing ribs, bulging in the center).
+ */
+function createPillowedCellGeometry(): THREE.BufferGeometry {
   const halfC = CHORD * 0.5;
   const h = CELL_HEIGHT;
 
-  shape.moveTo(-halfC * 0.92, -h * 0.42);
-  shape.quadraticCurveTo(0, -h * 0.36, halfC, -h * 0.04);
-  shape.lineTo(halfC, h * 0.04);
-  shape.bezierCurveTo(halfC * 0.3, h * 0.62, -halfC * 0.45, h * 0.72, -halfC, h * 0.18);
-  shape.quadraticCurveTo(-halfC * 1.04, -h * 0.12, -halfC * 0.92, -h * 0.42);
+  // Airfoil cross-section in XY (X = chord -halfC..+halfC, Y = height)
+  const shape = new THREE.Shape();
+  shape.moveTo(-halfC * 0.94, -h * 0.4);
+  shape.quadraticCurveTo(0, -h * 0.34, halfC, -h * 0.03);
+  shape.lineTo(halfC, h * 0.03);
+  shape.bezierCurveTo(halfC * 0.25, h * 0.64, -halfC * 0.45, h * 0.74, -halfC, h * 0.16);
+  shape.quadraticCurveTo(-halfC * 1.04, -h * 0.14, -halfC * 0.94, -h * 0.4);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: CELL_WIDTH * 0.96,
-    bevelEnabled: true,
-    bevelThickness: 0.08,
-    bevelSize: 0.06,
-    bevelSegments: 2,
-    curveSegments: 10,
+    depth: CELL_WIDTH,
+    steps: 6,
+    bevelEnabled: false,
+    curveSegments: 12,
   });
 
+  // Rotate so chord runs along Z (-halfC..+halfC) and span runs along X (-CELL_WIDTH/2..+CELL_WIDTH/2)
   geo.rotateY(-Math.PI / 2);
-  geo.translate(CELL_WIDTH * 0.48, 0, 0);
+  geo.translate(CELL_WIDTH * 0.5, 0, 0);
+
+  // Sculpt pressurized pillowing: pinch ribs (|x| near CELL_WIDTH/2), bulge cell center (x near 0)
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+
+    const spanNorm = clamp((x / (CELL_WIDTH * 0.5) + 1) * 0.5, 0, 1); // 0..1 across cell width
+    const pillow = Math.sin(spanNorm * Math.PI); // 0 at ribs, 1 at center
+    // Pinch ribs to 0.72 height, bulge center to 1.18 height
+    const lobeFactor = 0.72 + pillow * 0.46;
+    // Slight chordwise nose puff near leading edge
+    const noseFactor = z < -halfC * 0.5 ? 0.92 + pillow * 0.12 : 1.0;
+
+    pos.setY(i, y * lobeFactor * noseFactor);
+  }
+
   geo.computeVertexNormals();
   return geo;
 }
@@ -52,7 +73,7 @@ export class CanopyVisual {
   private readonly rightToggleMesh: THREE.Mesh;
 
   constructor(scene: THREE.Scene) {
-    const blackTex = createCanopyRipstopTexture('#191b20', '#3d414d');
+    const blackTex = createCanopyRipstopTexture('#181a1f', '#3d414d');
     const blueTex = createCanopyRipstopTexture('#1d6fd6', '#72b4ff');
 
     const blackFabric = new THREE.MeshStandardMaterial({
@@ -69,10 +90,14 @@ export class CanopyVisual {
       color: 0x050507,
       side: THREE.DoubleSide,
     });
+    const mouthMat = new THREE.MeshBasicMaterial({
+      color: 0x08090c,
+      side: THREE.DoubleSide,
+    });
 
-    const cellGeo = createAirfoilCellGeometry();
+    const cellGeo = createPillowedCellGeometry();
 
-    // Build 7-cell Apex FLIK with arched span and 4 bottom-skin vents
+    // Build 7-cell Apex FLIK with arched span, open nose mouths & 4 bottom-skin vents
     for (let i = 0; i < NUM_CELLS; i++) {
       const idxFromCenter = i - 3; // -3..+3
       const isCenter = i === 3;
@@ -80,7 +105,7 @@ export class CanopyVisual {
 
       const cell = new THREE.Mesh(cellGeo, mat);
       const archAngle = idxFromCenter * 0.115;
-      const x = idxFromCenter * CELL_WIDTH * 0.96;
+      const x = idxFromCenter * CELL_WIDTH * 0.98;
       const y = -Math.abs(idxFromCenter) * Math.abs(idxFromCenter) * 0.095;
 
       cell.position.set(x, y, 0);
@@ -89,11 +114,16 @@ export class CanopyVisual {
       this.canopyGroup.add(cell);
       this.cellMeshes.push(cell);
 
+      // Open leading-edge cell mouth intake
+      const mouth = new THREE.Mesh(new THREE.PlaneGeometry(CELL_WIDTH * 0.76, CELL_HEIGHT * 0.42), mouthMat);
+      mouth.position.set(0, -CELL_HEIGHT * 0.08, -CHORD * 0.485);
+      cell.add(mouth);
+
       // 4 bottom-skin vents on cells 1, 2, 4, 5 (symmetric around blue center cell)
       if (i === 1 || i === 2 || i === 4 || i === 5) {
         const vent = new THREE.Mesh(new THREE.PlaneGeometry(CELL_WIDTH * 0.55, CHORD * 0.22), ventMat);
         vent.rotation.x = Math.PI / 2;
-        vent.position.set(0, -CELL_HEIGHT * 0.42, -0.2);
+        vent.position.set(0, -CELL_HEIGHT * 0.36, -0.2);
         cell.add(vent);
       }
     }
@@ -175,14 +205,15 @@ export class CanopyVisual {
     let heightScale = 1;
 
     if (snapshot.deployState === 'LINE_STRETCH') {
-      spanScale = 0.16;
-      chordScale = 0.25;
-      heightScale = 0.25;
+      // Tight vertical fabric bundle at line stretch before center cell pops
+      spanScale = 0.14;
+      chordScale = 0.18;
+      heightScale = 1.35;
     } else if (snapshot.deployState === 'INFLATING') {
-      const choke = showSlider ? 0.25 + 0.75 * snapshot.sliderProgress : 0.35 + 0.65 * snapshot.inflationProgress;
+      const choke = showSlider ? 0.22 + 0.78 * snapshot.sliderProgress : 0.3 + 0.7 * snapshot.inflationProgress;
       spanScale = choke;
-      chordScale = 0.4 + 0.6 * snapshot.inflationProgress;
-      heightScale = 0.35 + 0.65 * snapshot.inflationProgress;
+      chordScale = 0.32 + 0.68 * snapshot.inflationProgress;
+      heightScale = 1.25 - 0.25 * snapshot.inflationProgress;
     } else if (snapshot.deployState === 'COLLAPSED') {
       const c = snapshot.collapseProgress;
       if (snapshot.position.y >= 0.8) {
@@ -202,8 +233,23 @@ export class CanopyVisual {
 
     this.canopyGroup.scale.set(spanScale, heightScale, chordScale);
 
+    // Center-out sequential cell inflation + tail deflection on toggles
     for (let i = 0; i < NUM_CELLS; i++) {
       const cell = this.cellMeshes[i];
+      const idxFromCenter = i - 3;
+      const dist = Math.abs(idxFromCenter);
+
+      if (snapshot.deployState === 'LINE_STRETCH') {
+        cell.scale.set(0.7, 0.5, 0.8);
+      } else if (snapshot.deployState === 'INFLATING') {
+        // Center cell inflates first, outer cells peel open sequentially!
+        const startT = dist * 0.16;
+        const cellT = clamp((snapshot.inflationProgress - startT) / (1 - startT * 0.75), 0.12, 1);
+        cell.scale.set(0.65 + cellT * 0.35, 0.35 + cellT * 0.65, 0.5 + cellT * 0.5);
+      } else {
+        cell.scale.set(1, 1, 1);
+      }
+
       if (i < 3) {
         cell.rotation.x = snapshot.leftToggleDeflection * 0.22;
       } else if (i > 3) {
@@ -250,11 +296,11 @@ export class CanopyVisual {
     addBlackLine(rFrontBase, rFrontTop);
     addBlackLine(rRearBase, rRearTop);
 
-    // 4 main lines per riser -> cascade ~1.5m below canopy -> split into 2 upper lines (A/B or C/D)
+    // 4 main lines per riser -> straight A/C lines + straight B/D cascades ~1.5m below canopy
     const spanOffsets = [-3.0, -2.0, -1.0, -0.35, 0.35, 1.0, 2.0, 3.0];
     const getCanopyAttach = (spanIdx: number, chordZ: number) => {
-      const lx = spanIdx * CELL_WIDTH * 0.96;
-      const ly = -Math.abs(spanIdx) * Math.abs(spanIdx) * 0.095 - CELL_HEIGHT * 0.44;
+      const lx = spanIdx * CELL_WIDTH * 0.98;
+      const ly = -Math.abs(spanIdx) * Math.abs(spanIdx) * 0.095 - CELL_HEIGHT * 0.38;
       const pt = new THREE.Vector3(lx, ly, chordZ);
       this.canopyGroup.localToWorld(pt);
       return pt;
@@ -266,14 +312,12 @@ export class CanopyVisual {
       const frontRiser = isLeft ? lFrontTop : rFrontTop;
       const rearRiser = isLeft ? lRearTop : rRearTop;
 
-      // Front riser: straight A-line from riser to A-tab; B-line branches off ~1.5m below canopy
       const aPt = getCanopyAttach(idx, -CHORD * 0.36);
       const bPt = getCanopyAttach(idx, -CHORD * 0.12);
       const abCascade = frontRiser.clone().lerp(aPt, 0.7);
       addBlackLine(frontRiser, aPt);
       addBlackLine(abCascade, bPt);
 
-      // Rear riser: straight C-line from riser to C-tab; D-line branches off ~1.5m below canopy
       const cPt = getCanopyAttach(idx, CHORD * 0.12);
       const dPt = getCanopyAttach(idx, CHORD * 0.36);
       const cdCascade = rearRiser.clone().lerp(cPt, 0.7);
@@ -283,7 +327,7 @@ export class CanopyVisual {
 
     this.blackLineSegments.geometry.attributes.position.needsUpdate = true;
 
-    // Red steering / brake lines: straight main line to center tail tab, outer 2 branch off ~1.5m below
+    // Red steering / brake lines: 1 straight main line per toggle -> 4 upper branches ~1.7-1.8m below canopy
     let rIdx = 0;
     const addRedLine = (a: THREE.Vector3, b: THREE.Vector3) => {
       const base = rIdx * 6;
@@ -300,7 +344,7 @@ export class CanopyVisual {
     const rightHand = rRearTop.clone().add(new THREE.Vector3(0, -snapshot.rightToggleDeflection * 0.38, 0.04));
 
     const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
-    const leftBrakeCascade = leftHand.clone().lerp(leftTailPts[2], 0.65); // ~1.7-1.8m below canopy
+    const leftBrakeCascade = leftHand.clone().lerp(leftTailPts[2], 0.65);
     addRedLine(leftHand, leftTailPts[2]);
     addRedLine(leftBrakeCascade, leftTailPts[0]);
     addRedLine(leftBrakeCascade, leftTailPts[1]);

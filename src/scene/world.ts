@@ -19,6 +19,7 @@ export class WorldScene {
   private camYaw = 0;
   private camPitch = 0.28;
   private camDist = 5.2;
+  private orbitIdleTimer = 10;
   private readonly camTarget = new THREE.Vector3(0, 110, 0);
   private readonly camPos = new THREE.Vector3(0, 112, 5);
 
@@ -56,6 +57,7 @@ export class WorldScene {
   public addOrbitDelta(deltaYaw: number, deltaPitch: number): void {
     this.camYaw += deltaYaw;
     this.camPitch = clamp(this.camPitch + deltaPitch, -1.25, 1.35);
+    this.orbitIdleTimer = 0;
   }
 
   public snapCameraBehind(headingRad: number): void {
@@ -116,13 +118,27 @@ export class WorldScene {
 
     this.camDist = lerp(this.camDist, targetDist, dt * 4);
 
-    // Gently auto-follow canopy heading during flight unless user is orbiting
-    if (snapshot.phase === 'CANOPY') {
+    // GTA-style auto-follow: if user isn't actively dragging, smoothly swing behind moving/flying character
+    this.orbitIdleTimer += dt;
+    const horizSpeed = Math.hypot(snapshot.velocity.x, snapshot.velocity.z);
+    const shouldFollow =
+      this.orbitIdleTimer > 0.35 &&
+      (snapshot.phase === 'FREEFALL' ||
+        snapshot.phase === 'DEPLOYING' ||
+        snapshot.phase === 'CANOPY' ||
+        ((snapshot.phase === 'PLATFORM' || snapshot.phase === 'LANDED') && horizSpeed > 0.25));
+
+    if (shouldFollow) {
+      const targetHeading =
+        snapshot.phase === 'CANOPY' || snapshot.phase === 'DEPLOYING'
+          ? snapshot.canopyHeadingRad
+          : snapshot.headingRad;
       const diff = Math.atan2(
-        Math.sin(snapshot.canopyHeadingRad - this.camYaw),
-        Math.cos(snapshot.canopyHeadingRad - this.camYaw)
+        Math.sin(targetHeading - this.camYaw),
+        Math.cos(targetHeading - this.camYaw)
       );
-      this.camYaw += diff * dt * 1.4;
+      const followRate = snapshot.phase === 'CANOPY' ? 2.1 : 3.2;
+      this.camYaw += diff * Math.min(1, dt * followRate);
     }
 
     const lookHeight = snapshot.phase === 'CANOPY' ? 3.2 : 1.15;

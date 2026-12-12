@@ -82,6 +82,13 @@ export class BaseJumpSimulation {
   private stallWarning = false;
   private onPlatformEdge = false;
 
+  // Physical pendulum state for jumper swinging on the ~5m suspension lines
+  private swingPitchRad = 0;
+  private swingPitchVel = 0;
+  private swingRollRad = 0;
+  private swingRollVel = 0;
+  private prevHorizAir = 0;
+
   private lastWindSample = {
     wind: vec3(0, 0, 0),
     inShadow: false,
@@ -155,6 +162,11 @@ export class BaseJumpSimulation {
     this.stallLevel = 0;
     this.stallWarning = false;
     this.onPlatformEdge = false;
+    this.swingPitchRad = 0;
+    this.swingPitchVel = 0;
+    this.swingRollRad = 0;
+    this.swingRollVel = 0;
+    this.prevHorizAir = 0;
   }
 
   public step(dt: number, input: ControlInput): void {
@@ -441,6 +453,11 @@ export class BaseJumpSimulation {
       if (lineT >= 1) {
         this.deployState = 'INFLATING';
         this.deployTimer = 0;
+        // Inject opening pendulum kick based on body attitude & off-heading at line stretch!
+        const speedKick = clamp(jumperAirSpeed / 25, 0.3, 1.4);
+        this.swingPitchVel = (0.8 - this.pitchRad * 1.4) * speedKick;
+        this.swingRollVel = (-this.rollRad * 2.2 - this.targetOffHeadingRad * 0.85) * speedKick;
+        this.prevHorizAir = jumperAirSpeed;
       }
     } else if (this.deployState === 'INFLATING') {
       // Slider-off snaps open almost instantaneously (~0.4-0.7s); slider-up stages (~2.4-3.6s)
@@ -475,9 +492,10 @@ export class BaseJumpSimulation {
 
       this.position = add(this.position, scale(this.velocity, dt));
 
-      // Body swings under canopy
-      this.pitchRad = lerp(this.pitchRad, isSliderOff ? 0.25 * Math.sin(t * Math.PI) : 0.08, dt * 5);
-      this.rollRad = lerp(this.rollRad, 0, dt * 5);
+      // Body swings naturally on the lines as a damped pendulum during opening!
+      this.stepLinePendulum(dt, 0, popCurve * 0.35, 0);
+      this.pitchRad = clamp(this.swingPitchRad, -0.85, 0.85);
+      this.rollRad = clamp(this.swingRollRad, -0.85, 0.85);
       this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
       this.canopyPosition = add(this.position, vec3(0, lineLength + 0.3, 0));
@@ -493,6 +511,20 @@ export class BaseJumpSimulation {
     }
 
     this.checkCollisions();
+  }
+
+  private stepLinePendulum(dt: number, forwardAccelForce: number, turnRollDrive: number, gustTorque: number): void {
+    // Natural frequency of a ~5m pendulum: omega^2 = g / L ≈ 9.81 / 5.0 ≈ 1.96 (period ~4.5s, slightly stiffer with air drag)
+    const k = 3.2;
+    const damping = 1.45;
+
+    const pitchAccel = -k * this.swingPitchRad - damping * this.swingPitchVel - forwardAccelForce;
+    this.swingPitchVel += pitchAccel * dt;
+    this.swingPitchRad += this.swingPitchVel * dt;
+
+    const rollAccel = -k * this.swingRollRad - damping * this.swingRollVel - turnRollDrive * 1.3 + gustTorque;
+    this.swingRollVel += rollAccel * dt;
+    this.swingRollRad += this.swingRollVel * dt;
   }
 
   private applyFreefallGravityAndDrag(dt: number, dragMult: number): void {
@@ -648,8 +680,15 @@ export class BaseJumpSimulation {
       : symBrake * 0.24 - this.frontRiserDeflection * 0.34 - bankMag * 0.32;
     this.canopyPitchRad = lerp(this.canopyPitchRad, targetPitch, dt * 4.5);
     this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
-    this.pitchRad = lerp(this.pitchRad, -this.canopyPitchRad * 0.5, dt * 5);
-    this.rollRad = lerp(this.rollRad, this.canopyRollRad * 0.75, dt * 5);
+
+    // Physical pendulum swing on the 5m lines driven by canopy decel/surge, turns & turbulence
+    const horizAccel = (horizAir - this.prevHorizAir) / dt;
+    this.prevHorizAir = horizAir;
+    const gustTorque = Math.sin(this.simTime * 3.7) * this.lastWindSample.turbulence * 0.8;
+    this.stepLinePendulum(dt, horizAccel * 0.14, this.canopyRollRad, gustTorque);
+
+    this.pitchRad = clamp(-this.canopyPitchRad * 0.35 + this.swingPitchRad, -0.75, 0.75);
+    this.rollRad = clamp(this.canopyRollRad * 0.55 + this.swingRollRad, -0.85, 0.85);
 
     const lineHeight = 6.5;
     this.canopyPosition = add(this.position, vec3(0, lineHeight, 0));
