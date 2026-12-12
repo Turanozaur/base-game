@@ -65,7 +65,8 @@ export class InputManager {
       const dy = e.clientY - this.lastPointerY;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
-      this.onOrbitDelta(-dx * 0.006, dy * 0.005);
+      const sign = e.pointerType === 'touch' ? -1 : 1;
+      this.onOrbitDelta(-dx * 0.006 * sign, dy * 0.005 * sign);
     });
 
     const endDrag = (e: PointerEvent) => {
