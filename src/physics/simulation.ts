@@ -461,7 +461,7 @@ export class BaseJumpSimulation {
     this.pcPosition = add(this.pcPosition, scale(this.pcVelocity, dt));
 
     const bridleMax = this.rigConfig.bridleLengthM;
-    const lineLength = 6.5; // ~5.1m lines/risers above shoulders + canopy height (FLiK 266)
+    const lineLength = 6.2; // proportional line length for 6.5m canopy span
 
     if (this.deployState === 'PC_PITCH') {
       const burbleDuration = 0.34 / clamp(speedFactor, 0.65, 1.55);
@@ -545,7 +545,7 @@ export class BaseJumpSimulation {
       this.canopyRollRad = totalRoll;
       this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
-      const lineHeight = 6.8;
+      const lineHeight = 6.4;
       this.canopyPosition = add(
         this.position,
         this.rotateLineUp(lineHeight, totalPitch, this.canopyHeadingRad, totalRoll)
@@ -769,7 +769,7 @@ export class BaseJumpSimulation {
     this.rollRad = totalRoll;
     this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
-    const lineHeight = 6.8;
+    const lineHeight = 6.4;
     this.canopyPosition = add(
       this.position,
       this.rotateLineUp(lineHeight, this.canopyPitchRad, this.canopyHeadingRad, totalRoll)
