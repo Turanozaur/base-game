@@ -29,9 +29,19 @@ async function bootstrap() {
   const world = new WorldScene(app);
   const sound = new SoundEngine();
 
-  const unlockAudio = () => sound.initOnGesture();
-  window.addEventListener('pointerdown', unlockAudio, { once: true });
-  window.addEventListener('keydown', unlockAudio, { once: true });
+  const unlockAudio = () => {
+    sound.initOnGesture();
+    if (sound.isRunning()) {
+      window.removeEventListener('touchstart', unlockAudio);
+      window.removeEventListener('touchend', unlockAudio);
+      window.removeEventListener('click', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    }
+  };
+  window.addEventListener('touchstart', unlockAudio, { passive: true });
+  window.addEventListener('touchend', unlockAudio, { passive: true });
+  window.addEventListener('click', unlockAudio);
+  window.addEventListener('keydown', unlockAudio);
 
   const resetGame = () => {
     sim.reset();

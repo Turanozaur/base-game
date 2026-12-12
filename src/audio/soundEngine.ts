@@ -9,6 +9,10 @@ export class SoundEngine {
   private lastDeployState: DeployState = 'PACKED';
   private lastPhase: FlightPhase = 'PLATFORM';
 
+  public isRunning(): boolean {
+    return this.ctx?.state === 'running';
+  }
+
   public initOnGesture(): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') {
@@ -21,6 +25,20 @@ export class SoundEngine {
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+
+    // iOS Safari unlock: play a 1-sample silent buffer inside the user gesture
+    try {
+      const unlockBuf = this.ctx.createBuffer(1, 1, 22050);
+      const unlockSrc = this.ctx.createBufferSource();
+      unlockSrc.buffer = unlockBuf;
+      unlockSrc.connect(this.ctx.destination);
+      unlockSrc.start(0);
+    } catch {
+      // ignore
+    }
 
     // 2-second looping white noise buffer
     const sampleRate = this.ctx.sampleRate;
