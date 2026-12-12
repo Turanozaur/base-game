@@ -505,7 +505,18 @@ export class BaseJumpSimulation {
       this.rollRad = clamp(this.swingRollRad, -0.85, 0.85);
       this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
-      this.canopyPosition = add(this.position, vec3(0, lineLength + 0.3, 0));
+      const lineHeight = 6.5;
+      const sideSwing = -Math.sin(this.swingRollRad) * 2.4;
+      const fwdSwing = -Math.sin(this.swingPitchRad) * 2.4;
+      const right = this.rightXZ(this.canopyHeadingRad);
+      this.canopyPosition = add(
+        this.position,
+        vec3(
+          fwd.x * fwdSwing + right.x * sideSwing,
+          lineHeight * Math.cos(clamp(this.swingRollRad * 0.6, -0.8, 0.8)),
+          fwd.z * fwdSwing + right.z * sideSwing
+        )
+      );
       this.pcPosition = add(this.canopyPosition, vec3(-fwd.x * 0.8, bridleMax * 0.7, -fwd.z * 0.8));
 
       // Toggles are active immediately upon opening
@@ -692,17 +703,27 @@ export class BaseJumpSimulation {
     this.canopyPitchRad = lerp(this.canopyPitchRad, targetPitch, dt * 4.5);
     this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
-    // Physical pendulum swing on the 5m lines driven by canopy decel/surge, turns & turbulence
+    // Physical pendulum swing on the 5m lines driven by canopy decel/surge, centrifugal turn force & turbulence
     const horizAccel = (horizAir - this.prevHorizAir) / dt;
     this.prevHorizAir = horizAir;
     const gustTorque = Math.sin(this.simTime * 3.7) * this.lastWindSample.turbulence * 0.8;
-    this.stepLinePendulum(dt, horizAccel * 0.14, this.canopyRollRad, gustTorque);
+    // Centrifugal force in a turn pushes jumper OUTWARD relative to the banked canopy
+    this.stepLinePendulum(dt, horizAccel * 0.14, -this.canopyRollRad * 1.45, gustTorque);
 
     this.pitchRad = clamp(-this.canopyPitchRad * 0.35 + this.swingPitchRad, -0.75, 0.75);
-    this.rollRad = clamp(this.canopyRollRad * 0.55 + this.swingRollRad, -0.85, 0.85);
+    this.rollRad = clamp(this.canopyRollRad * 0.35 + this.swingRollRad, -0.85, 0.85);
 
     const lineHeight = 6.5;
-    this.canopyPosition = add(this.position, vec3(0, lineHeight, 0));
+    const sideSwing = -Math.sin(this.swingRollRad) * 2.6;
+    const fwdSwing = -Math.sin(this.swingPitchRad) * 2.6;
+    this.canopyPosition = add(
+      this.position,
+      vec3(
+        fwd.x * fwdSwing + right.x * sideSwing,
+        lineHeight * Math.cos(clamp(this.swingRollRad * 0.55, -0.7, 0.7)),
+        fwd.z * fwdSwing + right.z * sideSwing
+      )
+    );
 
     // Trail the 46" PC on the full 2.7m bridle BEHIND the canopy in the relative airflow + wind flutter
     const trailVec = airVel.x * airVel.x + airVel.z * airVel.z > 0.5
@@ -787,13 +808,18 @@ export class BaseJumpSimulation {
   }
 
   private checkCollisions(): void {
+    const canopyOut =
+      this.deployState === 'LINE_STRETCH' ||
+      this.deployState === 'INFLATING' ||
+      this.deployState === 'OPEN';
+
     // 1. Tower collision (y < ANTENNA_HEIGHT_M - 0.5)
     if (this.position.y > 0.2 && this.position.y < ANTENNA_HEIGHT_M - 0.6) {
       const halfW = getTowerHalfWidthAtY(this.position.y);
       if (Math.abs(this.position.x) < halfW && Math.abs(this.position.z) < halfW) {
         this.phase = 'CRASHED';
         this.landingOutcome = 'CRASH';
-        this.deployState = 'COLLAPSED';
+        if (canopyOut) this.deployState = 'COLLAPSED';
         return;
       }
     }
@@ -805,10 +831,10 @@ export class BaseJumpSimulation {
       const horizSpeed = Math.sqrt(this.velocity.x * this.velocity.x + this.velocity.z * this.velocity.z);
 
       if (this.phase !== 'CANOPY' && this.deployState !== 'OPEN') {
-        // Hit ground before canopy opened
+        // Hit ground before canopy opened: only collapse canopy if it actually left the container!
         this.phase = 'CRASHED';
         this.landingOutcome = 'CRASH';
-        this.deployState = 'COLLAPSED';
+        if (canopyOut) this.deployState = 'COLLAPSED';
       } else if (sinkRate <= 3.9 && horizSpeed <= 9.0) {
         this.phase = 'LANDED';
         this.landingOutcome = 'CLEAN';

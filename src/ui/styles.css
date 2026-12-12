@@ -359,22 +359,29 @@ input[type='range'] {
 }
 
 .post-landing.wasted {
-  top: 44%;
-  background: rgba(10, 8, 10, 0.72);
-  border-color: rgba(224, 60, 49, 0.45);
-  box-shadow: 0 0 60px rgba(180, 20, 20, 0.35);
+  top: 42%;
+  background: transparent;
+  backdrop-filter: none;
+  border: none;
+  box-shadow: none;
+  padding: 8px 16px;
 }
 
 .post-landing.wasted h2 {
-  font-size: 46px;
+  font-size: 52px;
   font-weight: 900;
   letter-spacing: 0.14em;
   color: #e03c31;
   text-shadow:
     0 3px 0 #111,
-    0 0 18px rgba(224, 60, 49, 0.65);
+    0 0 18px rgba(0, 0, 0, 0.85);
   font-family: Impact, 'Arial Black', sans-serif;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+}
+
+.post-landing.wasted p {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  color: #f3f1ea;
 }
 
 .post-landing p {
