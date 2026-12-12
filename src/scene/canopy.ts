@@ -207,7 +207,7 @@ export class CanopyVisual {
     this.canopyGroup.rotation.set(
       snapshot.canopyPitchRad,
       snapshot.canopyHeadingRad,
-      snapshot.canopyRollRad,
+      snapshot.rollRad,
       'YXZ'
     );
 
@@ -300,7 +300,9 @@ export class CanopyVisual {
 
     const toWorld = (lx: number, ly: number, lz: number) =>
       new THREE.Vector3(lx, ly, lz)
-        .applyAxisAngle(new THREE.Vector3(0, 1, 0), snapshot.headingRad)
+        .applyEuler(
+          new THREE.Euler(snapshot.canopyPitchRad, snapshot.canopyHeadingRad, snapshot.rollRad, 'YXZ')
+        )
         .add(jumperPos);
 
     const lFrontBase = toWorld(-0.18, shoulderY, -0.05);

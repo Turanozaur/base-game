@@ -533,23 +533,20 @@ export class BaseJumpSimulation {
 
       this.position = add(this.position, scale(this.velocity, dt));
 
-      // Body swings naturally on the lines as a damped pendulum during opening!
+      // Body & canopy share the exact same pendulum line vector so all lines stay equal length!
       this.stepLinePendulum(dt, 0, popCurve * 0.35, 0);
-      this.pitchRad = clamp(this.swingPitchRad, -0.85, 0.85);
-      this.rollRad = clamp(this.swingRollRad, -0.85, 0.85);
+      const totalPitch = clamp(this.swingPitchRad, -0.65, 0.65);
+      const totalRoll = clamp(this.swingRollRad, -0.75, 0.75);
+      this.pitchRad = totalPitch;
+      this.rollRad = totalRoll;
+      this.canopyPitchRad = totalPitch;
+      this.canopyRollRad = totalRoll;
       this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
       const lineHeight = 6.5;
-      const sideSwing = -Math.sin(this.swingRollRad) * 2.4;
-      const fwdSwing = -Math.sin(this.swingPitchRad) * 2.4;
-      const right = this.rightXZ(this.canopyHeadingRad);
       this.canopyPosition = add(
         this.position,
-        vec3(
-          fwd.x * fwdSwing + right.x * sideSwing,
-          lineHeight * Math.cos(clamp(this.swingRollRad * 0.6, -0.8, 0.8)),
-          fwd.z * fwdSwing + right.z * sideSwing
-        )
+        this.rotateLineUp(lineHeight, totalPitch, this.canopyHeadingRad, totalRoll)
       );
       this.pcPosition = add(this.canopyPosition, vec3(-fwd.x * 0.8, bridleMax * 0.7, -fwd.z * 0.8));
 
@@ -563,6 +560,22 @@ export class BaseJumpSimulation {
     }
 
     this.checkCollisions();
+  }
+
+  private rotateLineUp(len: number, pitch: number, yaw: number, roll: number): Vec3 {
+    // Matches Three.js Euler 'YXZ' applied to (0, len, 0):
+    // First Z (roll): (-len*sin(roll), len*cos(roll), 0)
+    const x1 = -len * Math.sin(roll);
+    const y1 = len * Math.cos(roll);
+    // Then X (pitch):
+    const y2 = y1 * Math.cos(pitch);
+    const z2 = y1 * Math.sin(pitch);
+    // Then Y (yaw):
+    return {
+      x: x1 * Math.cos(yaw) + z2 * Math.sin(yaw),
+      y: y2,
+      z: -x1 * Math.sin(yaw) + z2 * Math.cos(yaw),
+    };
   }
 
   private stepLinePendulum(dt: number, forwardAccelForce: number, turnRollDrive: number, gustTorque: number): void {
@@ -730,33 +743,29 @@ export class BaseJumpSimulation {
 
     this.position = add(this.position, scale(this.velocity, dt));
 
-    // Pitch visual: keep main canopy level on brakes (only trailing edge bends!); dive nose down on front risers/turns
-    const targetPitch = isStalled
-      ? 0.32
-      : -this.frontRiserDeflection * 0.36 - bankMag * 0.28;
-    this.canopyPitchRad = lerp(this.canopyPitchRad, targetPitch, dt * 4.5);
-    this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
-
-    // Physical pendulum swing on the 5m lines driven by canopy decel/surge, centrifugal turn force & turbulence
+    // Physical pendulum swing on the 5m lines driven by braking/surge, centrifugal turn force & turbulence
     const horizAccel = (horizAir - this.prevHorizAir) / dt;
     this.prevHorizAir = horizAir;
     const gustTorque = Math.sin(this.simTime * 3.7) * this.lastWindSample.turbulence * 0.8;
-    // Centrifugal force in a turn pushes jumper OUTWARD relative to the banked canopy
-    this.stepLinePendulum(dt, horizAccel * 0.14, -this.canopyRollRad * 1.45, gustTorque);
+    // Braking swings jumper forward (+swingPitch -> canopy behind); front risers swing jumper back (-swingPitch -> canopy ahead)
+    const pitchDrive = horizAccel * 0.14 - (symBrake * 0.55 - this.frontRiserDeflection * 0.7);
+    this.stepLinePendulum(dt, pitchDrive, -this.canopyRollRad * 1.15, gustTorque);
 
-    this.pitchRad = clamp(-this.canopyPitchRad * 0.35 + this.swingPitchRad, -0.75, 0.75);
-    this.rollRad = clamp(this.canopyRollRad * 0.35 + this.swingRollRad, -0.85, 0.85);
+    // Canopy and jumper share the exact same pendulum line frame so ALL lines stay straight & equal length!
+    const targetPitch = isStalled
+      ? 0.32
+      : -this.frontRiserDeflection * 0.36 - bankMag * 0.28;
+    const totalPitch = clamp(targetPitch * 0.4 + this.swingPitchRad, -0.65, 0.65);
+    const totalRoll = clamp(this.canopyRollRad + this.swingRollRad * 0.55, -0.78, 0.78);
+    this.canopyPitchRad = lerp(this.canopyPitchRad, totalPitch, dt * 6);
+    this.pitchRad = this.canopyPitchRad;
+    this.rollRad = totalRoll;
+    this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
     const lineHeight = 6.5;
-    const sideSwing = -Math.sin(this.swingRollRad) * 2.6;
-    const fwdSwing = -Math.sin(this.swingPitchRad) * 2.6;
     this.canopyPosition = add(
       this.position,
-      vec3(
-        fwd.x * fwdSwing + right.x * sideSwing,
-        lineHeight * Math.cos(clamp(this.swingRollRad * 0.55, -0.7, 0.7)),
-        fwd.z * fwdSwing + right.z * sideSwing
-      )
+      this.rotateLineUp(lineHeight, this.canopyPitchRad, this.canopyHeadingRad, totalRoll)
     );
 
     // Trail the 46" PC on the full 2.7m bridle BEHIND the canopy in the relative airflow + wind flutter
