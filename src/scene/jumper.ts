@@ -401,21 +401,28 @@ export class JumperVisual {
       this.leftElbow.rotation.set(0.85 * (1 - trackSweep * 0.7), 0, 0);
 
       if (snapshot.deployState === 'HAND_REACH') {
-        // Reaching BACK (-X) & slightly INWARD (-Z) right onto the orange BOC handle on the rig
-        this.rightArm.rotation.set(-0.58, 0, -0.12);
+        // Smoothly reach BACK (-X) & slightly INWARD (-Z) right onto the orange BOC handle on the rig
+        const r = Math.min(1, snapshot.handReachProgress);
+        const reach = r * (2 - r);
+        this.rightArm.rotation.set(
+          armForward + (-0.58 - armForward) * reach,
+          0,
+          armOut + (-0.12 - armOut) * reach
+        );
         this.rightElbow.rotation.set(0.85, 0, 0);
       } else if (snapshot.handOnPc) {
-        // Hand-held PC held forward (+X) and out to the side, elbow bent
-        this.rightArm.rotation.set(1.5 + buffetA, 0, 0.85);
-        this.rightElbow.rotation.set(0.85, 0, 0);
+        // Hand-held PC held forward (+X) and out to the side, with tiny windup before pitch
+        const w = snapshot.handReachProgress;
+        this.rightArm.rotation.set(1.5 - w * 0.45 + buffetA, 0, 0.85 - w * 0.25);
+        this.rightElbow.rotation.set(0.85 + w * 0.35, 0, 0);
       } else {
         this.rightArm.rotation.set(armForward + buffetA, 0, armOut);
         this.rightElbow.rotation.set(0.85 * (1 - trackSweep * 0.7), 0, 0);
       }
     } else if (snapshot.phase === 'DEPLOYING') {
       if (snapshot.deployState === 'PC_PITCH') {
-        // Crisp throw motion out to the right
-        this.rightArm.rotation.set(0.15, -0.4, 1.45);
+        // Crisp throw motion out to the right and slightly forward (~115 deg from rear body axis)
+        this.rightArm.rotation.set(0.58, 0.22, 1.48);
         this.rightElbow.rotation.set(0.2, 0, 0);
         this.leftArm.rotation.set(0.6, 0.2, -0.85);
         this.leftElbow.rotation.set(0.6, 0, 0);

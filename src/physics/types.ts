@@ -105,4 +105,5 @@ export interface PhysicsSnapshot {
   staticLineRiggingTimer: number;
   staticLineRiggingProgress: number;
   staticLineAnchor: Vec3;
+  handReachProgress: number;
 }

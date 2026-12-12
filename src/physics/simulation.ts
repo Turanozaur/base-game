@@ -52,7 +52,6 @@ export class BaseJumpSimulation {
   private freefallTime = 0;
   private canopyTime = 0;
   private deployTimer = 0;
-  private actionHoldTimer = 0;
   private handReachTimer = 0;
   private autoPitchPending = false;
   private handOnPc = false;
@@ -151,7 +150,6 @@ export class BaseJumpSimulation {
     this.freefallTime = 0;
     this.canopyTime = 0;
     this.deployTimer = 0;
-    this.actionHoldTimer = 0;
     this.handReachTimer = 0;
     this.autoPitchPending = false;
     this.handOnPc =
@@ -323,7 +321,6 @@ export class BaseJumpSimulation {
       this.pitchRad = -0.15; // slight forward pitch on exit
       this.phase = 'FREEFALL';
       this.freefallTime = 0;
-      this.actionHoldTimer = 0;
       this.waitingForJumpRelease = input.actionHeld;
       this.handOnPc =
       this.rigConfig.deploymentMethod === 'hand-held' ||
@@ -395,33 +392,29 @@ export class BaseJumpSimulation {
       }
     } else if (this.rigConfig.deploymentMethod === 'hand-held') {
       this.handOnPc = true;
-      if (input.actionJustPressed) {
-        this.beginDeployment('PC_PITCH');
-      }
-    } else {
-      // BOC: quick tap = auto reach & throw; hold = reach & hold PC, release = pitch!
-      if (input.actionHeld) {
-        this.actionHoldTimer += dt;
-        if (this.actionHoldTimer > 0.1) {
-          this.deployState = 'HAND_REACH';
-          this.handOnPc = true;
-        }
-      }
-      if (input.actionJustReleased) {
-        if (this.deployState === 'HAND_REACH' || this.actionHoldTimer > 0.1) {
-          this.beginDeployment('PC_PITCH');
-        } else {
-          // Quick tap: start auto reach -> pitch
-          this.deployState = 'HAND_REACH';
-          this.handOnPc = true;
-          this.autoPitchPending = true;
-          this.handReachTimer = 0;
-        }
+      if (input.actionJustPressed && !this.autoPitchPending) {
+        // Tiny windup (~0.14s) then throw PC out to the right and slightly forward
+        this.autoPitchPending = true;
+        this.handReachTimer = 0;
       }
       if (this.autoPitchPending) {
         this.handReachTimer += dt;
-        if (this.handReachTimer >= 0.28) {
+        if (this.handReachTimer >= 0.14) {
           this.autoPitchPending = false;
+          this.beginDeployment('PC_PITCH');
+        }
+      }
+    } else {
+      // BOC: any press (even a quick tap) commits to ~0.48s reach-and-grab before pitching;
+      // holding keeps PC in hand after grab until released.
+      if (input.actionJustPressed && this.deployState !== 'HAND_REACH') {
+        this.deployState = 'HAND_REACH';
+        this.handOnPc = true;
+        this.handReachTimer = 0;
+      }
+      if (this.deployState === 'HAND_REACH') {
+        this.handReachTimer += dt;
+        if (this.handReachTimer >= 0.48 && !input.actionHeld) {
           this.beginDeployment('PC_PITCH');
         }
       }
@@ -439,11 +432,14 @@ export class BaseJumpSimulation {
 
     const fwd = this.forwardXZ(this.headingRad);
     const right = this.rightXZ(this.headingRad);
-    // Throw PC out to the right-back away from the burble
-    this.pcPosition = add(this.position, vec3(right.x * 0.4, 0.9, right.z * 0.4));
+    // Throw PC out to the right and slightly forward (~115 deg from rear longitudinal body axis)
+    this.pcPosition = add(
+      this.position,
+      vec3(right.x * 0.48 + fwd.x * 0.22, 0.92, right.z * 0.48 + fwd.z * 0.22)
+    );
     this.pcVelocity = add(
       this.velocity,
-      vec3(right.x * 4.5 - fwd.x * 1.5, 2.2, right.z * 4.5 - fwd.z * 1.5)
+      vec3(right.x * 5.0 + fwd.x * 2.3, 2.3, right.z * 5.0 + fwd.z * 2.3)
     );
 
     // Calculate realistic off-heading based on body roll asymmetry & slider mode
@@ -1057,6 +1053,12 @@ export class BaseJumpSimulation {
       staticLineRiggingTimer: this.staticLineRiggingTimer,
       staticLineRiggingProgress: rigProgress,
       staticLineAnchor: { ...this.staticLineAnchor },
+      handReachProgress:
+        this.deployState === 'HAND_REACH'
+          ? clamp(this.handReachTimer / 0.48, 0, 1)
+          : this.autoPitchPending
+            ? clamp(this.handReachTimer / 0.14, 0, 1)
+            : 0,
     };
   }
 }
