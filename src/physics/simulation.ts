@@ -579,9 +579,9 @@ export class BaseJumpSimulation {
   }
 
   private stepLinePendulum(dt: number, forwardAccelForce: number, turnRollDrive: number, gustTorque: number): void {
-    // Natural frequency of a ~5m pendulum with lively opening swing
-    const k = 3.1;
-    const damping = 1.15;
+    // Gravity-driven underdamped pendulum: swings forward on opening, then gravity pulls back past vertical!
+    const k = 5.2;
+    const damping = 0.72;
 
     const pitchAccel = -k * this.swingPitchRad - damping * this.swingPitchVel - forwardAccelForce;
     this.swingPitchVel += pitchAccel * dt;
@@ -747,9 +747,9 @@ export class BaseJumpSimulation {
     const horizAccel = (horizAir - this.prevHorizAir) / dt;
     this.prevHorizAir = horizAir;
     const gustTorque = Math.sin(this.simTime * 3.7) * this.lastWindSample.turbulence * 0.8;
-    // Braking swings jumper forward (+swingPitch -> canopy behind); front risers swing jumper back (-swingPitch -> canopy ahead)
-    const pitchDrive = horizAccel * 0.14 - (symBrake * 0.55 - this.frontRiserDeflection * 0.7);
-    this.stepLinePendulum(dt, pitchDrive, -this.canopyRollRad * 1.15, gustTorque);
+    // Gravity restores pendulum toward vertical; braking/acceleration creates realistic surge & backswing
+    const pitchDrive = horizAccel * 0.2 - (symBrake * 0.35 - this.frontRiserDeflection * 0.45);
+    this.stepLinePendulum(dt, pitchDrive, -this.canopyRollRad * 1.25, gustTorque);
 
     // Canopy and jumper share the exact same pendulum line frame so ALL lines stay straight & equal length!
     const targetPitch = isStalled
