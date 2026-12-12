@@ -23,10 +23,15 @@ export class WorldScene {
   private readonly camTarget = new THREE.Vector3(0, 110, 0);
   private readonly camPos = new THREE.Vector3(0, 112, 5);
 
-  constructor(container: HTMLElement) {
+  private lastWidth = 0;
+  private lastHeight = 0;
+
+  constructor(private readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.lastWidth = container.clientWidth || window.innerWidth;
+    this.lastHeight = container.clientHeight || window.innerHeight;
+    this.renderer.setSize(this.lastWidth, this.lastHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -36,7 +41,7 @@ export class WorldScene {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
       62,
-      container.clientWidth / container.clientHeight,
+      this.lastWidth / Math.max(1, this.lastHeight),
       0.15,
       2500
     );
@@ -47,7 +52,10 @@ export class WorldScene {
     this.windParticles = new WindParticles();
     this.scene.add(this.windParticles.points);
 
-    window.addEventListener('resize', () => this.onResize(container));
+    window.addEventListener('resize', () => this.onResize());
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => this.onResize(), 150);
+    });
   }
 
   public getAimYaw(): number {
@@ -65,11 +73,16 @@ export class WorldScene {
     this.camPitch = 0.25;
   }
 
-  private onResize(container: HTMLElement): void {
-    if (!container.clientWidth || !container.clientHeight) return;
-    this.camera.aspect = container.clientWidth / container.clientHeight;
+  private onResize(): void {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    if (!w || !h) return;
+    if (w === this.lastWidth && h === this.lastHeight) return;
+    this.lastWidth = w;
+    this.lastHeight = h;
+    this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.setSize(w, h);
   }
 
   public update(
@@ -81,6 +94,8 @@ export class WorldScene {
     windBlowDir: Vec3,
     windSpeed: number
   ): void {
+    // Ensure canvas always matches container size after mobile rotation / fullscreen transitions
+    this.onResize();
     // Animate aviation obstruction beacons
     const pulse = 1.4 + Math.sin(timeSec * 3.2) * 0.8;
     for (const b of this.env.beaconLights) {

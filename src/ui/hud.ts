@@ -202,9 +202,6 @@ export class GameHud {
 
     this.locationScreen.querySelector('#loc-kz-antenna')!.addEventListener('click', () => {
       this.locationScreen.classList.add('hidden');
-      if (this.input.isTouchDevice) {
-        void this.tryLockLandscape();
-      }
     });
 
     hud.querySelector('#btn-landscape')?.addEventListener('click', () => {
