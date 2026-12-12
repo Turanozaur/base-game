@@ -407,65 +407,67 @@ export class BaseJumpSimulation {
     const jumperAirSpeed = length(sub(this.velocity, this.lastWindSample.wind));
     const speedFactor = clamp(jumperAirSpeed / 22.0, 0.45, 2.0);
 
-    // Update PC drag relative to air
+    // Update PC drag relative to air (starts at jumper velocity, decelerates in airflow)
     const pcAirVel = sub(this.pcVelocity, this.lastWindSample.wind);
     const pcSpeed = length(pcAirVel);
     if (pcSpeed > 0.05) {
-      const pcDrag = scale(normalize(pcAirVel), -0.5 * AIR_DENSITY * pcSpeed * pcSpeed * 1.05);
-      this.pcVelocity = add(this.pcVelocity, scale(pcDrag, dt / 0.75));
+      // PC only catches full drag once bridle approaches tautness
+      const pcFill = this.deployState === 'PC_PITCH' ? 0.55 : 1.0;
+      const pcDrag = scale(normalize(pcAirVel), -0.5 * AIR_DENSITY * pcSpeed * pcSpeed * 0.95 * pcFill);
+      this.pcVelocity = add(this.pcVelocity, scale(pcDrag, dt / 0.85));
     }
-    this.pcVelocity.y -= GRAVITY * 0.25 * dt;
+    this.pcVelocity.y -= GRAVITY * 0.35 * dt;
     this.pcPosition = add(this.pcPosition, scale(this.pcVelocity, dt));
 
     const bridleMax = this.rigConfig.bridleLengthM;
     const lineLength = 6.2; // ~4.75m lines/risers above shoulders + canopy height
 
     if (this.deployState === 'PC_PITCH') {
-      const burbleDuration = 0.28 / clamp(speedFactor, 0.65, 1.6);
+      const burbleDuration = 0.34 / clamp(speedFactor, 0.65, 1.55);
       this.applyFreefallGravityAndDrag(dt, 1.0);
       if (this.deployTimer >= burbleDuration) {
         this.deployState = 'BRIDLE_STRETCH';
         this.deployTimer = 0;
       }
     } else if (this.deployState === 'BRIDLE_STRETCH') {
-      this.applyFreefallGravityAndDrag(dt, 1.12);
+      this.applyFreefallGravityAndDrag(dt, 1.1);
       const offset = sub(this.pcPosition, this.position);
       const dist = length(offset);
       if (dist > bridleMax) {
         this.pcPosition = add(this.position, scale(normalize(offset), bridleMax));
       }
-      const bridleDuration = 0.36 / speedFactor;
+      const bridleDuration = 0.42 / speedFactor;
       if (this.deployTimer >= bridleDuration) {
         this.deployState = 'LINE_STRETCH';
         this.deployTimer = 0;
       }
     } else if (this.deployState === 'LINE_STRETCH') {
-      // Lines extract out of tail pocket faster at higher airspeed (~0.3s high speed, ~0.75s sub-terminal)
-      const lineDuration = 0.45 / speedFactor;
+      // Heavy packed canopy extracts & falls with momentum while lines unspool
+      const lineDuration = 0.56 / speedFactor;
       const lineT = clamp(this.deployTimer / lineDuration, 0, 1);
-      this.applyFreefallGravityAndDrag(dt, 1.32);
+      this.applyFreefallGravityAndDrag(dt, 1.28);
       this.canopyPosition = lerpVec3(
         add(this.position, vec3(0, 1.2, 0)),
         add(this.position, vec3(0, lineLength, 0)),
-        lineT
+        Math.pow(lineT, 0.85)
       );
       this.pcPosition = add(this.canopyPosition, vec3(0, bridleMax * 0.85, 0));
       if (lineT >= 1) {
         this.deployState = 'INFLATING';
         this.deployTimer = 0;
-        // Inject opening pendulum kick based on body attitude & off-heading at line stretch!
-        const speedKick = clamp(jumperAirSpeed / 25, 0.3, 1.4);
-        this.swingPitchVel = (0.8 - this.pitchRad * 1.4) * speedKick;
-        this.swingRollVel = (-this.rollRad * 2.2 - this.targetOffHeadingRad * 0.85) * speedKick;
+        // Stronger opening pendulum kick based on body attitude & off-heading at line stretch!
+        const speedKick = clamp(jumperAirSpeed / 22, 0.4, 1.65);
+        this.swingPitchVel = (1.15 - this.pitchRad * 1.85) * speedKick;
+        this.swingRollVel = (-this.rollRad * 2.8 - this.targetOffHeadingRad * 1.2) * speedKick;
         this.prevHorizAir = jumperAirSpeed;
       }
     } else if (this.deployState === 'INFLATING') {
-      // Slider-off snaps open almost instantaneously (~0.4-0.7s); slider-up stages (~2.4-3.6s)
+      // Slider-off snaps open (~0.6-0.9s); slider-up stages (~2.6-3.8s)
       const inflateDuration = isSliderOff
-        ? 0.55 / clamp(speedFactor, 0.7, 1.45)
-        : 3.1 / clamp(speedFactor, 0.75, 1.35);
+        ? 0.72 / clamp(speedFactor, 0.7, 1.45)
+        : 3.3 / clamp(speedFactor, 0.75, 1.35);
       const t = clamp(this.deployTimer / inflateDuration, 0, 1);
-      const popCurve = isSliderOff ? 1 - Math.pow(1 - t, 3) : Math.pow(t, 1.2);
+      const popCurve = isSliderOff ? 1 - Math.pow(1 - t, 2.6) : Math.pow(t, 1.2);
       this.inflationProgress = popCurve;
 
       if (!isSliderOff) {
@@ -478,13 +480,13 @@ export class BaseJumpSimulation {
       this.offHeadingRad = lerp(0, this.targetOffHeadingRad, Math.pow(t, 0.7));
       this.canopyHeadingRad = wrapAngleRad(this.headingRad + this.offHeadingRad);
 
-      // Decelerate vertical speed toward canopy trim (~4.5 m/s)
-      const targetSink = lerp(-this.velocity.y, 4.5, popCurve);
-      this.velocity.y = lerp(this.velocity.y, -Math.max(3.5, targetSink), clamp(dt * (isSliderOff ? 9.5 : 2.8), 0, 1));
+      // Cells aren't fully pressurized yet -> sink settles around ~6.4 m/s before full glide kicks in
+      const targetSink = lerp(-this.velocity.y, 6.4, popCurve);
+      this.velocity.y = lerp(this.velocity.y, -Math.max(4.5, targetSink), clamp(dt * (isSliderOff ? 8.0 : 2.6), 0, 1));
 
       // Forward drive builds as cells pressurize
       const fwd = this.forwardXZ(this.canopyHeadingRad);
-      const targetHorizSpeed = lerp(2.0, 10.2, popCurve);
+      const targetHorizSpeed = lerp(2.0, 8.6, popCurve);
       const targetVx = fwd.x * targetHorizSpeed + this.lastWindSample.wind.x;
       const targetVz = fwd.z * targetHorizSpeed + this.lastWindSample.wind.z;
       this.velocity.x = lerp(this.velocity.x, targetVx, dt * (isSliderOff ? 6.0 : 3.5));
@@ -514,9 +516,9 @@ export class BaseJumpSimulation {
   }
 
   private stepLinePendulum(dt: number, forwardAccelForce: number, turnRollDrive: number, gustTorque: number): void {
-    // Natural frequency of a ~5m pendulum: omega^2 = g / L ≈ 9.81 / 5.0 ≈ 1.96 (period ~4.5s, slightly stiffer with air drag)
-    const k = 3.2;
-    const damping = 1.45;
+    // Natural frequency of a ~5m pendulum with lively opening swing
+    const k = 3.1;
+    const damping = 1.15;
 
     const pitchAccel = -k * this.swingPitchRad - damping * this.swingPitchVel - forwardAccelForce;
     this.swingPitchVel += pitchAccel * dt;
@@ -643,8 +645,9 @@ export class BaseJumpSimulation {
       z: perpUp.z * Math.cos(this.canopyRollRad) - right.z * Math.sin(this.canopyRollRad),
     });
 
-    // Cap vertical lift acceleration so steady-state flight never rockets upward
-    const rawLiftMag = q * cl;
+    // Early pressurization settling: first ~1.1s after opening, canopy still settles faster before full 2:1 glide
+    const pressurizeFactor = clamp(0.78 + (this.canopyTime / 1.1) * 0.22, 0.78, 1.0);
+    const rawLiftMag = q * cl * pressurizeFactor;
     const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.55);
     const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
 

@@ -44,9 +44,9 @@ export class JumperVisual {
     torso.castShadow = true;
     this.bodyPivot.add(torso);
 
-    // Pelvis / hips blend
-    const hips = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 10), darkPants);
-    hips.scale.set(1.12, 0.72, 0.75);
+    // Pelvis / hips blend (natural width so legs sit cleanly under the hips)
+    const hips = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), darkPants);
+    hips.scale.set(1.24, 0.78, 0.8);
     hips.position.y = 0.88;
     this.bodyPivot.add(hips);
 
@@ -149,23 +149,23 @@ export class JumperVisual {
     this.leftArm.rotation.order = 'XYZ';
     this.rightArm.rotation.order = 'XYZ';
 
-    // Rounded legs with knee pads, leg straps & sculpted sneakers
+    // Rounded legs with natural thigh/pant thickness, knee pads, leg straps & sculpted sneakers
     const soleMat = new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.65 });
     const makeLeg = (side: -1 | 1, target: THREE.Group) => {
-      target.position.set(side * 0.105, 0.87, 0);
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.66, 6, 12), darkPants);
+      target.position.set(side * 0.095, 0.86, 0);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.084, 0.64, 6, 12), darkPants);
       leg.position.y = -0.39;
       leg.castShadow = true;
       target.add(leg);
 
       // Harness leg strap around upper thigh
-      const legStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.074, 0.045, 10), harnessMat);
+      const legStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.089, 0.089, 0.045, 10), harnessMat);
       legStrap.position.y = -0.14;
       target.add(legStrap);
 
-      const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), padBlackMat);
+      const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.064, 8, 8), padBlackMat);
       kneePad.scale.set(0.95, 1.15, 0.55);
-      kneePad.position.set(0, -0.38, -0.052);
+      kneePad.position.set(0, -0.38, -0.068);
       target.add(kneePad);
 
       // Sculpted sneaker (rounded upper + rubber sole)

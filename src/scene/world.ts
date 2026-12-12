@@ -129,15 +129,22 @@ export class WorldScene {
         ((snapshot.phase === 'PLATFORM' || snapshot.phase === 'LANDED') && horizSpeed > 0.25));
 
     if (shouldFollow) {
-      const targetHeading =
-        snapshot.phase === 'CANOPY' || snapshot.phase === 'DEPLOYING'
-          ? snapshot.canopyHeadingRad
-          : snapshot.headingRad;
+      let targetHeading = snapshot.headingRad;
+      if (snapshot.phase === 'CANOPY' || snapshot.phase === 'DEPLOYING') {
+        // Lead camera slightly into turns so you can see where you're turning before the canopy finishes rotating!
+        const turnLead = (snapshot.rightToggleDeflection - snapshot.leftToggleDeflection) * 0.42;
+        targetHeading = snapshot.canopyHeadingRad - turnLead;
+      }
       const diff = Math.atan2(
         Math.sin(targetHeading - this.camYaw),
         Math.cos(targetHeading - this.camYaw)
       );
-      const followRate = snapshot.phase === 'CANOPY' ? 2.1 : 3.2;
+      const followRate =
+        snapshot.phase === 'CANOPY' && snapshot.canopyTime < 1.5
+          ? 5.0
+          : snapshot.phase === 'CANOPY' || snapshot.phase === 'DEPLOYING'
+            ? 3.8
+            : 3.2;
       this.camYaw += diff * Math.min(1, dt * followRate);
     }
 
