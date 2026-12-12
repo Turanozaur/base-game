@@ -461,7 +461,7 @@ export class BaseJumpSimulation {
     this.pcPosition = add(this.pcPosition, scale(this.pcVelocity, dt));
 
     const bridleMax = this.rigConfig.bridleLengthM;
-    const lineLength = 6.2; // ~4.75m lines/risers above shoulders + canopy height
+    const lineLength = 6.5; // ~5.1m lines/risers above shoulders + canopy height (FLiK 266)
 
     if (this.deployState === 'PC_PITCH') {
       const burbleDuration = 0.34 / clamp(speedFactor, 0.65, 1.55);
@@ -527,7 +527,7 @@ export class BaseJumpSimulation {
 
       // Forward drive builds as cells pressurize
       const fwd = this.forwardXZ(this.canopyHeadingRad);
-      const targetHorizSpeed = lerp(2.0, 9.2, popCurve);
+      const targetHorizSpeed = lerp(2.0, 8.6, popCurve);
       const targetVx = fwd.x * targetHorizSpeed + this.lastWindSample.wind.x;
       const targetVz = fwd.z * targetHorizSpeed + this.lastWindSample.wind.z;
       this.velocity.x = lerp(this.velocity.x, targetVx, dt * (isSliderOff ? 6.0 : 3.5));
@@ -545,7 +545,7 @@ export class BaseJumpSimulation {
       this.canopyRollRad = totalRoll;
       this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
-      const lineHeight = 6.5;
+      const lineHeight = 6.8;
       this.canopyPosition = add(
         this.position,
         this.rotateLineUp(lineHeight, totalPitch, this.canopyHeadingRad, totalRoll)
@@ -648,14 +648,14 @@ export class BaseJumpSimulation {
     const frontRiserTurn = frontTurn * 1.65;
     const turnInput = toggleTurn + frontRiserTurn;
 
-    // Canopy heading & bank with realistic canopy inertia (~0.35s lag instead of instant snap)
+    // Canopy heading & bank with smooth canopy inertia
     const maxTurnRate = 1.75; // rad/s
     const targetTurnRate = turnInput * maxTurnRate;
-    this.canopyTurnRate = lerp(this.canopyTurnRate, targetTurnRate, dt * 3.1);
+    this.canopyTurnRate = lerp(this.canopyTurnRate, targetTurnRate, dt * 2.8);
     this.canopyHeadingRad = wrapAngleRad(this.canopyHeadingRad - this.canopyTurnRate * dt);
     const bankScale = isBrakedTurn ? 0.25 : frontTurn !== 0 ? 0.68 : 0.55;
     const targetRoll = clamp(-turnInput * bankScale, -0.78, 0.78);
-    this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * 3.2);
+    this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * 2.8);
 
     // Relative airspeed vector
     const airVel = sub(this.velocity, this.lastWindSample.wind);
@@ -676,17 +676,17 @@ export class BaseJumpSimulation {
     const right = this.rightXZ(this.canopyHeadingRad);
     const bankMag = Math.abs(this.canopyRollRad);
 
-    // Equilibrium Angle-of-Attack aerodynamics tuned for realistic ~2:1 BASE canopy (~9.3 m/s airspeed, ~4.65 m/s sink)
-    // In a 10 m/s headwind, full flight stops and drifts slightly backward unless diving on front risers.
+    // Equilibrium Angle-of-Attack aerodynamics tuned for Apex FLiK 266 (~24.7 m², ~8.6 m/s airspeed, ~4.3 m/s sink)
+    // In a 10 m/s headwind, full flight stops and drifts backward unless diving on front risers.
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
     const effectiveAoA = clamp(
-      glideAngleRad + symBrake * 0.28 - this.frontRiserDeflection * 0.44 - bankMag * 0.34,
+      glideAngleRad + symBrake * 0.34 - this.frontRiserDeflection * 0.44 - bankMag * 0.34,
       -0.45,
-      0.95
+      0.98
     );
 
-    const canopyArea = 21.5;
-    let cl = clamp(0.14 + effectiveAoA * 0.86, 0.04, 1.25);
+    const canopyArea = 24.7;
+    let cl = clamp(0.14 + effectiveAoA * 0.86, 0.04, 1.28);
     let cd = 0.269 + avgBrake * 0.42 + this.frontRiserDeflection * 0.02 + bankMag * 0.30;
 
     if (isStalled) {
@@ -718,7 +718,7 @@ export class BaseJumpSimulation {
     // Early pressurization settling: first ~1.1s after opening, canopy still settles faster before full 2:1 glide
     const pressurizeFactor = clamp(0.78 + (this.canopyTime / 1.1) * 0.22, 0.78, 1.0);
     const rawLiftMag = q * cl * pressurizeFactor;
-    const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.55);
+    const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.72);
     const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
 
     // Front-riser dive thrust & brake speed trim (drops to near zero in a stall)
@@ -769,7 +769,7 @@ export class BaseJumpSimulation {
     this.rollRad = totalRoll;
     this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
 
-    const lineHeight = 6.5;
+    const lineHeight = 6.8;
     this.canopyPosition = add(
       this.position,
       this.rotateLineUp(lineHeight, this.canopyPitchRad, this.canopyHeadingRad, totalRoll)
@@ -935,11 +935,11 @@ export class BaseJumpSimulation {
         this.landingOutcome = 'CRASH';
         this.crashReason = 'GROUND';
         if (canopyOut) this.deployState = 'COLLAPSED';
-      } else if (sinkRate <= 3.9 && horizSpeed <= 9.0) {
+      } else if (sinkRate <= 5.2 && horizSpeed <= 12.5) {
         this.phase = 'LANDED';
         this.landingOutcome = 'CLEAN';
         this.deployState = 'COLLAPSED';
-      } else if (sinkRate <= 6.2 && horizSpeed <= 12.2) {
+      } else if (sinkRate <= 8.2 && horizSpeed <= 16.5) {
         this.phase = 'LANDED';
         this.landingOutcome = 'PLF';
         this.deployState = 'COLLAPSED';

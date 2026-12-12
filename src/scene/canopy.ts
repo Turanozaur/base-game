@@ -3,11 +3,12 @@ import { clamp, lerp, type PhysicsSnapshot } from '../physics';
 import { createCanopyRipstopTexture } from './textures';
 
 const NUM_CELLS = 7;
-const CELL_WIDTH = 1.02; // slightly wider than arc step so adjacent ribs overlap seamlessly with ZERO gaps
-const ARC_STEP = 0.96;
-const ARCH_RADIUS = 8.4;
-const CHORD = 3.05;
-const CELL_HEIGHT = 0.68; // sleek pressurized BASE canopy thickness
+// Apex FLiK 266 specs: 266 sq ft (24.7 m²), Span 282.5" (7.18 m), Chord 135.25" (3.44 m), AR ~2.08
+const CELL_WIDTH = 1.09; // slightly wider than arc step so adjacent ribs overlap seamlessly with ZERO gaps
+const ARC_STEP = 1.03; // 7 * 1.03 ≈ 7.21m span
+const ARCH_RADIUS = 9.0;
+const CHORD = 3.44;
+const CELL_HEIGHT = 0.74; // sleek pressurized BASE canopy thickness proportional to 266 chord
 
 /**
  * Builds a single pressurized ram-air cell with pillowed upper/lower lobes,
