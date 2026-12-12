@@ -654,8 +654,16 @@ export class BaseJumpSimulation {
       }
     }
 
-    this.leftToggleDeflection = lerp(this.leftToggleDeflection, leftBrake, dt * 5.2);
-    this.rightToggleDeflection = lerp(this.rightToggleDeflection, rightBrake, dt * 5.2);
+    this.leftToggleDeflection = lerp(
+      this.leftToggleDeflection,
+      leftBrake,
+      dt * (leftBrake > this.leftToggleDeflection ? 3.1 : 4.2)
+    );
+    this.rightToggleDeflection = lerp(
+      this.rightToggleDeflection,
+      rightBrake,
+      dt * (rightBrake > this.rightToggleDeflection ? 3.1 : 4.2)
+    );
     // Smooth release on front risers (no abrupt snap when transitioning to brakes)
     this.frontRiserDeflection = lerp(this.frontRiserDeflection, frontSym, frontSym > this.frontRiserDeflection ? dt * 6.5 : dt * 4.5);
     this.rearRiserDeflection = 0;
@@ -664,7 +672,7 @@ export class BaseJumpSimulation {
     const avgBrake = (this.leftToggleDeflection + this.rightToggleDeflection) * 0.5;
     const isBrakedTurn = symBrake > 0.30 && Math.abs(this.rightToggleDeflection - this.leftToggleDeflection) > 0.08;
 
-    // Progressive toggle response: light toggle pulls turn & bank gently, full pulls build into a deep spiral
+    // Progressive toggle response: light toggle pulls turn & bank gently, full pulls wind up into a spiral
     const rawToggleDiff = this.rightToggleDeflection - this.leftToggleDeflection;
     const absToggleDiff = Math.abs(rawToggleDiff);
     const progressiveDiff = Math.sign(rawToggleDiff) * (absToggleDiff * 0.32 + absToggleDiff * absToggleDiff * 0.68);
@@ -672,17 +680,18 @@ export class BaseJumpSimulation {
     const frontRiserTurn = frontTurn * 1.65;
     const turnInput = toggleTurn + frontRiserTurn;
 
-    // Canopy heading & bank with smooth canopy inertia (recovers upright when turn is released)
+    // Canopy heading & bank with smooth canopy inertia (bank lags behind turn rate as canopy accelerates)
     const maxTurnRate = 1.85; // rad/s
     const targetTurnRate = turnInput * maxTurnRate;
-    this.canopyTurnRate = lerp(this.canopyTurnRate, targetTurnRate, dt * 2.4);
+    this.canopyTurnRate = lerp(this.canopyTurnRate, targetTurnRate, dt * 2.1);
     this.canopyHeadingRad = wrapAngleRad(this.canopyHeadingRad - this.canopyTurnRate * dt);
-    const bankScale = isBrakedTurn ? 0.22 : frontTurn !== 0 ? 0.92 : 0.80;
+    const bankScale = isBrakedTurn ? 0.22 : frontTurn !== 0 ? 0.90 : 0.76;
     const rollShape = frontTurn !== 0 || isBrakedTurn
       ? turnInput
       : Math.sign(rawToggleDiff) * Math.pow(absToggleDiff, 1.55);
-    const targetRoll = clamp(-rollShape * bankScale, -0.98, 0.98);
-    const rollRate = Math.abs(targetRoll) < Math.abs(this.canopyRollRad) ? 2.2 : 1.75;
+    const turnMomentum = isBrakedTurn ? 1.0 : clamp(Math.abs(this.canopyTurnRate) / 1.35, 0.35, 1.0);
+    const targetRoll = clamp(-rollShape * bankScale * turnMomentum, -0.96, 0.96);
+    const rollRate = Math.abs(targetRoll) < Math.abs(this.canopyRollRad) ? 1.8 : 1.05;
     this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * rollRate);
 
     // Relative airspeed vector

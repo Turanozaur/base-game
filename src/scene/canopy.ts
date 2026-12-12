@@ -3,9 +3,9 @@ import { clamp, lerp, type PhysicsSnapshot } from '../physics';
 import { createCanopyRipstopTexture } from './textures';
 
 const NUM_CELLS = 7;
-// Visually scaled to 6.5m span while preserving 2.1:1 aspect ratio
-const CELL_WIDTH = 0.99; // slightly wider than arc step so adjacent ribs overlap seamlessly with ZERO gaps
-const ARC_STEP = 0.93; // 7 * 0.93 ≈ 6.51m span
+// Visually scaled to 6.8m span while preserving 2.1:1 aspect ratio
+const CELL_WIDTH = 1.035; // slightly wider than arc step so adjacent ribs overlap seamlessly with ZERO gaps
+const ARC_STEP = 0.972; // 7 * 0.972 ≈ 6.80m span
 const ARCH_RADIUS = 8.1;
 const CHORD = 3.10;
 const CELL_HEIGHT = 0.67; // proportional thickness (~21.6% of chord)
@@ -170,12 +170,12 @@ export class CanopyVisual {
     );
     this.root.add(this.sliderMesh);
 
-    // Tail-pocket pouch on rear/tail of center cell (holds stowed lines until full line stretch)
+    // Tail-pocket pouch on rear/tail of center cell (~3cm ahead of trailing edge, holds stowed lines until line stretch)
     this.tailPocketMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.85 })
     );
-    this.tailPocketMesh.position.set(0, -CELL_HEIGHT * 0.54, CHORD * 0.44);
+    this.tailPocketMesh.position.set(0, -0.09, CHORD * 0.5 - 0.03 - 0.17);
     this.canopyGroup.add(this.tailPocketMesh);
 
     // Yellow toggles
@@ -267,13 +267,18 @@ export class CanopyVisual {
 
     this.canopyGroup.scale.set(spanScale, heightScale, chordScale);
 
-    // Keep tail-pocket pouch constant real-world size (~32x18x30 cm during pack, tucked smaller on open canopy)
+    // Keep tail-pocket pouch constant real-world size (~44x12x34 cm on open canopy, ~44x24x36 cm packed)
     const isLineStretch = snapshot.deployState === 'LINE_STRETCH';
     this.tailPocketMesh.visible = snapshot.deployState !== 'COLLAPSED';
     if (this.tailPocketMesh.visible) {
-      const tpW = isLineStretch ? 0.34 : 0.28;
-      const tpH = isLineStretch ? 0.20 : 0.08;
-      const tpD = isLineStretch ? 0.30 : 0.20;
+      const tpW = 0.44;
+      const tpH = isLineStretch ? 0.24 : 0.12;
+      const tpD = isLineStretch ? 0.36 : 0.34;
+      this.tailPocketMesh.position.set(
+        0,
+        isLineStretch ? -0.14 : -0.08,
+        CHORD * 0.5 - 0.03 - tpD * 0.5
+      );
       this.tailPocketMesh.scale.set(
         tpW / Math.max(0.05, spanScale),
         tpH / Math.max(0.05, heightScale),

@@ -13,7 +13,7 @@
 ## Core Engineering & Physics Rules (Global Across All Spots)
 - **Single shared physics & canopy behavior**: Any fix to jumper movement, freefall, deployment, canopy flight, pendulum swing, landing thresholds, or post-landing canopy collapse MUST work uniformly across ALL spots via `getGroundHeightAt(x, z)` and explicit `crashReason` checks (`TOWER`, `POWERLINE`, `CLIFF`, `WATER`, `GROUND`) — never hardcode `y = 0` or `position.y >= 0.8` assumptions.
 - **Canopy specs & flight**:
-  - Visual 7-cell FLiK canopy scaled to **6.5m span** (AR ~2.1:1), with zero inter-cell gaps, trailing-edge-only toggle curl, straight A/B/C/D black lines + 1-to-4 red steering cascades.
+  - Visual 7-cell FLiK canopy scaled to **6.8m span** (AR ~2.1:1), with zero inter-cell gaps, trailing-edge-only toggle curl, straight A/B/C/D black lines + 1-to-4 red steering cascades.
   - Trim airspeed ~7.7 m/s (~28 km/h) at ~2:1 glide, stopping/drifting slightly backward in a 10 m/s headwind unless diving on front risers.
   - Realistic human landing thresholds: `CLEAN` (`<= 4.2 m/s` sink, `<= 7.5 m/s` horiz), `PLF` (`<= 6.0 m/s` sink, `<= 10.5 m/s` horiz), `CRASH` above that.
   - Post-landing collapse: canopy deflates softly (`collapseProgress` + wind drift while airborne), settles onto `groundY`, and hides slack lines so they never poke through the top skin.
