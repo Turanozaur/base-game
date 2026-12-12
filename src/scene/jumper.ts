@@ -437,23 +437,23 @@ export class JumperVisual {
       const frontPull = snapshot.frontRiserDeflection;
 
       this.leftArm.rotation.set(
-        2.85 - leftPull * 2.78 - frontPull * 0.52,
+        2.85 - leftPull * 2.7 - frontPull * 0.52,
         0,
-        -0.16 + leftPull * 0.06
+        -0.16 - leftPull * 0.14
       );
       this.leftElbow.rotation.set(
-        0.06 + Math.sin(leftPull * Math.PI) * 0.85 + frontPull * 0.58,
+        0.06 + leftPull * 0.82 + frontPull * 0.58,
         0,
         0
       );
 
       this.rightArm.rotation.set(
-        2.85 - rightPull * 2.78 - frontPull * 0.52,
+        2.85 - rightPull * 2.7 - frontPull * 0.52,
         0,
-        0.16 - rightPull * 0.06
+        0.16 + rightPull * 0.14
       );
       this.rightElbow.rotation.set(
-        0.06 + Math.sin(rightPull * Math.PI) * 0.85 + frontPull * 0.58,
+        0.06 + rightPull * 0.82 + frontPull * 0.58,
         0,
         0
       );

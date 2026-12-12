@@ -387,8 +387,16 @@ export class CanopyVisual {
       rIdx++;
     };
 
-    const leftHand = lRearTop.clone().add(new THREE.Vector3(0, -0.05 - snapshot.leftToggleDeflection * 0.82, 0.04));
-    const rightHand = rRearTop.clone().add(new THREE.Vector3(0, -0.05 - snapshot.rightToggleDeflection * 0.82, 0.04));
+    const leftHand = toWorld(
+      -0.22 - snapshot.leftToggleDeflection * 0.07,
+      riserTopY - 0.06 - snapshot.leftToggleDeflection * 0.88,
+      0.05 - snapshot.leftToggleDeflection * 0.22
+    );
+    const rightHand = toWorld(
+      0.22 + snapshot.rightToggleDeflection * 0.07,
+      riserTopY - 0.06 - snapshot.rightToggleDeflection * 0.88,
+      0.05 - snapshot.rightToggleDeflection * 0.22
+    );
 
     const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) =>
       getCanopyAttach(idx, CHORD * 0.46, snapshot.leftToggleDeflection * 0.58)
