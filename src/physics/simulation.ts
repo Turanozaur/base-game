@@ -660,59 +660,63 @@ export class BaseJumpSimulation {
 
     const symBrake = Math.min(this.leftToggleDeflection, this.rightToggleDeflection);
     const avgBrake = (this.leftToggleDeflection + this.rightToggleDeflection) * 0.5;
-    const isBrakedTurn = symBrake > 0.42 && Math.abs(this.rightToggleDeflection - this.leftToggleDeflection) > 0.1;
+    const isBrakedTurn = symBrake > 0.30 && Math.abs(this.rightToggleDeflection - this.leftToggleDeflection) > 0.08;
 
-    // Flat braked turns (S+A/D) are slower & shallower; front-riser turns (W+A/D) are faster & steeper
-    const toggleTurn = (this.rightToggleDeflection - this.leftToggleDeflection) * (isBrakedTurn ? 0.65 : 1.0);
+    // Flat braked turns (half-brakes + turn) are slower & shallower; full-flight/front-riser turns bank into a spiral
+    const toggleTurn = (this.rightToggleDeflection - this.leftToggleDeflection) * (isBrakedTurn ? 0.60 : 1.0);
     const frontRiserTurn = frontTurn * 1.65;
     const turnInput = toggleTurn + frontRiserTurn;
 
-    // Canopy heading & bank with smooth canopy inertia
-    const maxTurnRate = 1.75; // rad/s
+    // Canopy heading & bank with smooth canopy inertia (recovers upright when turn is released)
+    const maxTurnRate = 1.85; // rad/s
     const targetTurnRate = turnInput * maxTurnRate;
     this.canopyTurnRate = lerp(this.canopyTurnRate, targetTurnRate, dt * 2.8);
     this.canopyHeadingRad = wrapAngleRad(this.canopyHeadingRad - this.canopyTurnRate * dt);
-    const bankScale = isBrakedTurn ? 0.25 : frontTurn !== 0 ? 0.68 : 0.55;
-    const targetRoll = clamp(-turnInput * bankScale, -0.78, 0.78);
-    this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * 2.8);
+    const bankScale = isBrakedTurn ? 0.22 : frontTurn !== 0 ? 0.92 : 0.80;
+    const targetRoll = clamp(-turnInput * bankScale, -0.98, 0.98);
+    const rollRate = Math.abs(targetRoll) < Math.abs(this.canopyRollRad) ? 2.4 : 2.8;
+    this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * rollRate);
 
     // Relative airspeed vector
     const airVel = sub(this.velocity, this.lastWindSample.wind);
     const horizAir = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
     const totalAirspeed = length(airVel);
 
-    // Deep stall physics: holding full symmetrical brakes for ~2.2-2.8s stalls the canopy!
+    // Progressive deep stall physics: holding full symmetrical brakes stalls the canopy (~1.8s onset)
+    // and keeps losing lift/drag over 5-7s so sink accelerates (still slower than freefall) to a crash!
     if (symBrake > 0.78 && (horizAir < 6.5 || symBrake > 0.88)) {
-      this.stallLevel = clamp(this.stallLevel + dt * 0.44, 0, 1);
+      this.stallLevel = clamp(this.stallLevel + dt * 0.18, 0, 1);
     } else {
-      this.stallLevel = clamp(this.stallLevel - dt * 1.1, 0, 1);
+      this.stallLevel = clamp(this.stallLevel - dt * 0.85, 0, 1);
     }
-    this.isStalled = this.stallLevel > 0.65;
+    this.isStalled = this.stallLevel > 0.32;
     const isStalled = this.isStalled;
-    this.stallWarning = isStalled || (this.stallLevel > 0.35 && this.position.y > 2.5);
+    this.stallWarning = isStalled || (this.stallLevel > 0.20 && this.position.y > 2.5);
 
     const fwd = this.forwardXZ(this.canopyHeadingRad);
     const right = this.rightXZ(this.canopyHeadingRad);
     const bankMag = Math.abs(this.canopyRollRad);
+    // Flat braked turns stay below 0.16 rad bank and avoid spiral dive altitude loss
+    const turnDive = Math.max(0, bankMag - 0.16);
 
     // Equilibrium Angle-of-Attack aerodynamics tuned for Apex FLiK 266 (~24.7 m², ~7.7 m/s / 28 km/h airspeed, ~3.85 m/s sink)
     // In a 10 m/s headwind, full flight stops and drifts backward unless diving on front risers.
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
     const effectiveAoA = clamp(
-      glideAngleRad + symBrake * 0.36 - this.frontRiserDeflection * 0.46 - bankMag * 0.34,
+      glideAngleRad + symBrake * 0.36 - this.frontRiserDeflection * 0.46 - turnDive * 0.48,
       -0.45,
       0.98
     );
 
     const canopyArea = 24.7;
     let cl = clamp(0.18 + effectiveAoA * 1.08, 0.04, 1.35);
-    let cd = 0.341 + avgBrake * 0.48 + this.frontRiserDeflection * 0.02 + bankMag * 0.30;
+    let cd = 0.341 + avgBrake * 0.48 * (1 - turnDive * 0.55) + this.frontRiserDeflection * 0.02 + turnDive * 0.06;
 
     if (isStalled) {
-      // Stalled canopy loses lift and collapses area -> drops hard (10-13 m/s sink)!
-      const stallFactor = clamp((this.stallLevel - 0.5) / 0.5, 0, 1);
-      cl *= lerp(1.0, 0.1, stallFactor);
-      cd *= lerp(1.0, 0.65, stallFactor);
+      // Stalled canopy progressively loses lift and collapses drag area over 5-7s -> high sink crash
+      const stallFactor = clamp((this.stallLevel - 0.25) / 0.75, 0, 1);
+      cl *= lerp(1.0, 0.05, stallFactor);
+      cd *= lerp(1.0, 0.18, stallFactor);
     }
 
     // Dynamic pressure
@@ -737,11 +741,11 @@ export class BaseJumpSimulation {
     // Early pressurization settling: first ~1.1s after opening, canopy still settles faster before full 2:1 glide
     const pressurizeFactor = clamp(0.78 + (this.canopyTime / 1.1) * 0.22, 0.78, 1.0);
     const rawLiftMag = q * cl * pressurizeFactor;
-    const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.72);
+    const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.72) * (1.0 - turnDive * 0.36);
     const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
 
-    // Front-riser dive thrust & brake speed trim (drops to near zero in a stall)
-    const trimDrive = (this.frontRiserDeflection * 0.65 - symBrake * 0.18 + bankMag * 0.22) * (isStalled ? 0.02 : 1.0);
+    // Front-riser dive thrust, spiral dive speed buildup & brake speed trim (drops to near zero in a stall)
+    const trimDrive = (this.frontRiserDeflection * 0.65 - symBrake * 0.18 + turnDive * 0.95) * (isStalled ? 0.02 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 340);
 
     // Lateral keel damping (canopy tracks where it's pointed relative to air)
@@ -780,9 +784,9 @@ export class BaseJumpSimulation {
     // Canopy and jumper share the exact same pendulum line frame so ALL lines stay straight & equal length!
     const targetPitch = isStalled
       ? 0.32
-      : -this.frontRiserDeflection * 0.36 - bankMag * 0.28;
+      : -this.frontRiserDeflection * 0.36 - turnDive * 0.38;
     const totalPitch = clamp(targetPitch * 0.4 + this.swingPitchRad, -0.65, 0.65);
-    const totalRoll = clamp(this.canopyRollRad + this.swingRollRad * 0.85, -0.82, 0.82);
+    const totalRoll = clamp(this.canopyRollRad + this.swingRollRad * 0.85, -1.02, 1.02);
     this.canopyPitchRad = lerp(this.canopyPitchRad, totalPitch, dt * 6);
     this.pitchRad = this.canopyPitchRad;
     this.rollRad = totalRoll;
