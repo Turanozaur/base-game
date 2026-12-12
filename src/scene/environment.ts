@@ -19,52 +19,74 @@ function createSteppeGroundTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Base dry rusty-brown Almaty steppe earth (no snow on ground)
-  ctx.fillStyle = '#5c4e3c';
+  // Real Baiserke steppe satellite palette: warm rusty-ochre earth & dry scrub patches
+  ctx.fillStyle = '#68503e';
   ctx.fillRect(0, 0, size, size);
 
-  // Patchy dry rusty grass & soil variation
-  for (let i = 0; i < 6500; i++) {
+  // Dark olive-brown scrub & lighter dusty earth patches (matching Google Maps satellite view)
+  for (let i = 0; i < 7000; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const r = 2 + Math.random() * 10;
+    const r = 3 + Math.random() * 14;
     const shade = Math.random();
-    if (shade < 0.35) {
-      ctx.fillStyle = 'rgba(72, 60, 44, 0.35)';
-    } else if (shade < 0.7) {
-      ctx.fillStyle = 'rgba(115, 96, 68, 0.25)';
+    if (shade < 0.36) {
+      ctx.fillStyle = 'rgba(72, 68, 48, 0.34)'; // dark steppe scrub patch
+    } else if (shade < 0.72) {
+      ctx.fillStyle = 'rgba(116, 86, 62, 0.28)'; // rusty soil
     } else {
-      ctx.fillStyle = 'rgba(138, 118, 82, 0.18)';
+      ctx.fillStyle = 'rgba(148, 122, 90, 0.2)'; // dusty patches
     }
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Dirt tire tracks / steppe roads
-  ctx.strokeStyle = 'rgba(135, 116, 92, 0.45)';
+  // Note: ground plane is 2400x2400m with repeat(1,1) so we can paint the REAL Baiserke roads 1:1!
+  // Center (512, 512) = Antenna at (0, 0). Scale: 1024px = 1200m => 1m ≈ 0.853px
+  const mToPx = (m: number) => 512 + m * (1024 / 1200);
+
+  // 1. Main curving dirt road just South (+Z) of the antenna (from East -> curves under tower -> Southwest)
+  ctx.strokeStyle = 'rgba(196, 174, 142, 0.72)';
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.moveTo(mToPx(320), mToPx(-20));
+  ctx.quadraticCurveTo(mToPx(45), mToPx(18), mToPx(15), mToPx(28));
+  ctx.quadraticCurveTo(mToPx(-20), mToPx(42), mToPx(-220), mToPx(110));
+  ctx.stroke();
+
+  // 2. Eastern power-line (ЛЭП) dirt corridor running NNE <-> SSW at x ~ +95..120m
+  ctx.strokeStyle = 'rgba(178, 156, 126, 0.58)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(0, size * 0.52);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.46, size, size * 0.55);
+  ctx.moveTo(mToPx(210), mToPx(-320));
+  ctx.lineTo(mToPx(50), mToPx(320));
   ctx.stroke();
 
+  ctx.strokeStyle = 'rgba(162, 142, 114, 0.45)';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(0, size * 0.535);
-  ctx.quadraticCurveTo(size * 0.48, size * 0.475, size, size * 0.565);
+  ctx.moveTo(mToPx(225), mToPx(-320));
+  ctx.lineTo(mToPx(65), mToPx(320));
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(125, 108, 84, 0.35)';
-  ctx.lineWidth = 3;
+  // 3. Western A3 highway (~280m West)
+  ctx.strokeStyle = 'rgba(145, 142, 136, 0.75)';
+  ctx.lineWidth = 6;
   ctx.beginPath();
-  ctx.moveTo(size * 0.35, 0);
-  ctx.quadraticCurveTo(size * 0.52, size * 0.5, size * 0.62, size);
+  ctx.moveTo(mToPx(-260), mToPx(-580));
+  ctx.lineTo(mToPx(-300), mToPx(580));
+  ctx.stroke();
+
+  // 4. Mototrassa dirt tracks to the North-Northeast
+  ctx.strokeStyle = 'rgba(182, 158, 128, 0.5)';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.ellipse(mToPx(65), mToPx(-185), 55, 32, 0.25, 0, Math.PI * 2);
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 8);
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -389,10 +411,10 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   sun.shadow.bias = -0.0005;
   scene.add(sun);
 
-  // Steppe ground
+  // Steppe ground (1200x1200m mapped 1:1 to real Baiserke satellite roads!)
   const groundTex = createSteppeGroundTexture();
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(2400, 2400),
+    new THREE.PlaneGeometry(1200, 1200),
     new THREE.MeshStandardMaterial({
       map: groundTex,
       roughness: 0.95,
@@ -403,9 +425,18 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Distant mountain ridge silhouette on the horizon (Almaty vibe)
-  const ridgePoints = 64;
-  const ridgeGeo = new THREE.CylinderGeometry(980, 1020, 95, ridgePoints, 1, true);
+  // Outer steppe skirt beyond 1200m so horizon stays seamless
+  const outerGround = new THREE.Mesh(
+    new THREE.RingGeometry(595, 1300, 32),
+    new THREE.MeshStandardMaterial({ color: 0x664e3d, roughness: 0.95 })
+  );
+  outerGround.rotation.x = -Math.PI / 2;
+  outerGround.position.y = -0.05;
+  scene.add(outerGround);
+
+  // Zailiyskiy Alatau mountain ridge on the SOUTH (+Z) horizon, flat open steppe to the North (-Z)!
+  const ridgePoints = 72;
+  const ridgeGeo = new THREE.CylinderGeometry(980, 1020, 140, ridgePoints, 1, true);
   const posAttr = ridgeGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
     const y = posAttr.getY(i);
@@ -413,13 +444,11 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
       const x = posAttr.getX(i);
       const z = posAttr.getZ(i);
       const ang = Math.atan2(z, x);
-      // Higher peaks on South/East horizon
+      const southWeight = Math.max(0, z / 980); // 1 on South (+Z), 0 on North (-Z)
       const peak =
-        Math.sin(ang * 3) * 28 +
-        Math.cos(ang * 7) * 16 +
-        Math.sin(ang * 13) * 8 +
-        (z > 0 ? 35 : -12);
-      posAttr.setY(i, Math.max(4, 32 + peak));
+        (Math.sin(ang * 4) * 28 + Math.cos(ang * 9) * 18 + Math.sin(ang * 15) * 10 + 75) *
+        Math.pow(southWeight, 0.75);
+      posAttr.setY(i, Math.max(2, peak));
     } else {
       posAttr.setY(i, -5);
     }
@@ -428,20 +457,20 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   const ridge = new THREE.Mesh(
     ridgeGeo,
     new THREE.MeshStandardMaterial({
-      color: 0x6b6c7a,
+      color: 0x798294,
       roughness: 1,
       side: THREE.BackSide,
     })
   );
   scene.add(ridge);
 
-  // Landing Zone (LZ) target ring at ~55m South (+Z)
+  // Landing Zone (LZ) target ring just South of the curving dirt road
   const lzRing = new THREE.Mesh(
     new THREE.RingGeometry(4.5, 5.4, 32),
     new THREE.MeshBasicMaterial({ color: 0xe6b84c, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
   );
   lzRing.rotation.x = -Math.PI / 2;
-  lzRing.position.set(0, 0.04, 55);
+  lzRing.position.set(-10, 0.04, 48);
   scene.add(lzRing);
 
   // 109m Antenna Tower
@@ -451,14 +480,17 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
 
   // Windsock ONLY on the ground landing area
   const windsockGround = createWindsock();
-  windsockGround.position.set(12, 0, 48);
+  windsockGround.position.set(6, 0, 42);
   scene.add(windsockGround);
 
-  // Black Nissan Tiida hatchback with closed sunroof parked near the LZ
+  // Black Nissan Tiida parked along the curving dirt road South-Southwest of the antenna
   const car = createBlackNissanTiida();
-  car.position.set(-14, 0, 52);
-  car.rotation.y = 0.55;
+  car.position.set(-16, 0, 35);
+  car.rotation.y = 0.85;
   scene.add(car);
+
+  // High-Voltage Power Lines (ЛЭП) along the Eastern NNE-SSW corridor (~110m East of antenna)
+  buildPowerLines(scene);
 
   // Scattered low-poly steppe scrub bushes & dry grass tufts (InstancedMesh)
   const bushMat = new THREE.MeshStandardMaterial({ color: 0x5c5338, roughness: 0.95 });
@@ -504,15 +536,20 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   grassInstanced.receiveShadow = true;
   scene.add(grassInstanced);
 
-  // Bare steppe trees around the antenna & road (inspired by reference photos)
+  // Real tree clusters mapped from Google Maps satellite screenshots:
+  // - 2 lone trees just South-Southwest by the dirt road (-18, 38) & (-26, 56)
+  // - Grove ~95m West (-95, 14)
+  // - Scattered steppe trees along the Eastern ЛЭП corridor
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b3129, roughness: 0.95 });
   const treePositions: [number, number, number][] = [
-    [-22, 18, 1.1],
-    [24, -14, 1.3],
-    [-28, -22, 0.95],
-    [19, 28, 1.05],
-    [-38, 42, 1.25],
-    [36, 58, 1.15],
+    [-19, 39, 1.15],
+    [-25, 56, 1.05],
+    [-92, 10, 1.3],
+    [-98, 18, 1.15],
+    [-86, 20, 1.2],
+    [-102, 12, 0.95],
+    [88, 95, 1.2],
+    [138, -75, 1.1],
   ];
   for (const [tx, tz, scale] of treePositions) {
     const tree = new THREE.Group();
@@ -537,6 +574,73 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
     windsockGround,
     beaconLights,
   };
+}
+
+function buildPowerLines(scene: THREE.Scene): void {
+  const pylonMat = new THREE.MeshStandardMaterial({ color: 0x4b4c50, metalness: 0.6, roughness: 0.55 });
+  const wireMat = new THREE.LineBasicMaterial({ color: 0x1e2024 });
+
+  // 4 pylons along the NNE-SSW corridor ~110m East of the antenna
+  const pylonCoords: [number, number][] = [
+    [175, -180],
+    [140, -40],
+    [105, 100],
+    [70, 240],
+  ];
+
+  const wireAttachOffsets: [number, number, number][] = [
+    [-3.6, 15.5, 0],
+    [3.6, 15.5, 0],
+    [0, 19.5, 0],
+  ];
+  const worldWireAnchors: THREE.Vector3[][] = [];
+
+  for (const [px, pz] of pylonCoords) {
+    const pylon = new THREE.Group();
+    pylon.position.set(px, 0, pz);
+    pylon.rotation.y = -0.24; // aligned with NNE-SSW corridor
+
+    // Main tapered steel tower body (22m tall)
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.5, 22, 4), pylonMat);
+    mast.position.y = 11;
+    mast.castShadow = true;
+    pylon.add(mast);
+
+    // Upper & lower cross-arms
+    const arm1 = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.35, 0.4), pylonMat);
+    arm1.position.y = 15.5;
+    pylon.add(arm1);
+
+    const arm2 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.3, 0.35), pylonMat);
+    arm2.position.y = 19.5;
+    pylon.add(arm2);
+
+    scene.add(pylon);
+    pylon.updateMatrixWorld(true);
+
+    const anchors = wireAttachOffsets.map(([ox, oy, oz]) =>
+      new THREE.Vector3(ox, oy, oz).applyMatrix4(pylon.matrixWorld)
+    );
+    worldWireAnchors.push(anchors);
+  }
+
+  // Sagging catenary power cables between consecutive pylons
+  for (let i = 0; i < worldWireAnchors.length - 1; i++) {
+    for (let w = 0; w < wireAttachOffsets.length; w++) {
+      const a = worldWireAnchors[i][w];
+      const b = worldWireAnchors[i + 1][w];
+      const pts: THREE.Vector3[] = [];
+      const segs = 10;
+      for (let s = 0; s <= segs; s++) {
+        const t = s / segs;
+        const p = new THREE.Vector3().lerpVectors(a, b, t);
+        p.y -= Math.sin(t * Math.PI) * 3.2; // natural cable sag
+        pts.push(p);
+      }
+      const wireGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      scene.add(new THREE.Line(wireGeo, wireMat));
+    }
+  }
 }
 
 function createBlackNissanTiida(): THREE.Group {
