@@ -3,13 +3,15 @@ import { clamp, lerp, type PhysicsSnapshot } from '../physics';
 import { createCanopyRipstopTexture } from './textures';
 
 const NUM_CELLS = 7;
-const CELL_WIDTH = 0.98; // 7 * 0.98 = ~6.86m span
-const CHORD = 2.95;
-const CELL_HEIGHT = 0.62;
+const CELL_WIDTH = 1.02; // slightly wider than arc step so adjacent ribs overlap seamlessly with ZERO gaps
+const ARC_STEP = 0.96;
+const ARCH_RADIUS = 8.4;
+const CHORD = 3.05;
+const CELL_HEIGHT = 0.78; // thicker nose/airfoil profile
 
 /**
- * Builds a single pressurized ram-air cell with pillowed upper/lower lobes
- * (pinched at the left/right load-bearing ribs, bulging in the center).
+ * Builds a single pressurized ram-air cell with pillowed upper/lower lobes,
+ * thick rounded leading edge, and razor-thin stitched trailing edge.
  */
 function createPillowedCellGeometry(): THREE.BufferGeometry {
   const halfC = CHORD * 0.5;
@@ -17,11 +19,15 @@ function createPillowedCellGeometry(): THREE.BufferGeometry {
 
   // Airfoil cross-section in XY (X = chord -halfC..+halfC, Y = height)
   const shape = new THREE.Shape();
-  shape.moveTo(-halfC * 0.94, -h * 0.4);
-  shape.quadraticCurveTo(0, -h * 0.34, halfC, -h * 0.03);
-  shape.lineTo(halfC, h * 0.03);
-  shape.bezierCurveTo(halfC * 0.25, h * 0.64, -halfC * 0.45, h * 0.74, -halfC, h * 0.16);
-  shape.quadraticCurveTo(-halfC * 1.04, -h * 0.14, -halfC * 0.94, -h * 0.4);
+  shape.moveTo(-halfC * 0.96, -h * 0.45);
+  // Lower skin tapering smoothly to razor-thin trailing edge
+  shape.quadraticCurveTo(-halfC * 0.1, -h * 0.36, halfC, -0.006);
+  // Stitched trailing edge (converges to near zero!)
+  shape.lineTo(halfC, 0.006);
+  // High-camber upper skin from thin tail to thick rounded nose
+  shape.bezierCurveTo(halfC * 0.15, h * 0.58, -halfC * 0.55, h * 0.72, -halfC, h * 0.34);
+  // Thick open nose mouth
+  shape.quadraticCurveTo(-halfC * 1.04, -h * 0.06, -halfC * 0.96, -h * 0.45);
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: CELL_WIDTH,
@@ -98,21 +104,20 @@ export class CanopyVisual {
 
     const baseCellGeo = createPillowedCellGeometry();
 
-    // Build 7-cell Apex FLIK with arched span, open nose mouths & 4 bottom-skin vents
+    // Build 7-cell Apex FLIK along a true circular arc so ribs touch seamlessly with ZERO gaps
     for (let i = 0; i < NUM_CELLS; i++) {
       const idxFromCenter = i - 3; // -3..+3
       const isCenter = i === 3;
       const mat = isCenter ? blueCenterFabric : blackFabric;
 
-      // Per-cell cloned geometry so steering lines deform ONLY the rear trailing edge!
       const cellGeo = baseCellGeo.clone();
       const posAttr = cellGeo.attributes.position as THREE.BufferAttribute;
       this.cellBasePositions.push(new Float32Array(posAttr.array as Float32Array));
 
       const cell = new THREE.Mesh(cellGeo, mat);
-      const archAngle = idxFromCenter * 0.115;
-      const x = idxFromCenter * CELL_WIDTH * 0.98;
-      const y = -Math.abs(idxFromCenter) * Math.abs(idxFromCenter) * 0.095;
+      const archAngle = idxFromCenter * (ARC_STEP / ARCH_RADIUS);
+      const x = Math.sin(archAngle) * ARCH_RADIUS;
+      const y = (Math.cos(archAngle) - 1) * ARCH_RADIUS;
 
       cell.position.set(x, y, 0);
       cell.rotation.z = -archAngle;
@@ -120,16 +125,16 @@ export class CanopyVisual {
       this.canopyGroup.add(cell);
       this.cellMeshes.push(cell);
 
-      // Open leading-edge cell mouth intake
-      const mouth = new THREE.Mesh(new THREE.PlaneGeometry(CELL_WIDTH * 0.76, CELL_HEIGHT * 0.42), mouthMat);
-      mouth.position.set(0, -CELL_HEIGHT * 0.08, -CHORD * 0.485);
+      // Thick open leading-edge cell mouth intake
+      const mouth = new THREE.Mesh(new THREE.PlaneGeometry(CELL_WIDTH * 0.74, CELL_HEIGHT * 0.56), mouthMat);
+      mouth.position.set(0, -CELL_HEIGHT * 0.04, -CHORD * 0.488);
       cell.add(mouth);
 
       // 4 bottom-skin vents on cells 1, 2, 4, 5 (symmetric around blue center cell)
       if (i === 1 || i === 2 || i === 4 || i === 5) {
-        const vent = new THREE.Mesh(new THREE.PlaneGeometry(CELL_WIDTH * 0.55, CHORD * 0.22), ventMat);
+        const vent = new THREE.Mesh(new THREE.PlaneGeometry(CELL_WIDTH * 0.52, CHORD * 0.22), ventMat);
         vent.rotation.x = Math.PI / 2;
-        vent.position.set(0, -CELL_HEIGHT * 0.36, -0.2);
+        vent.position.set(0, -CELL_HEIGHT * 0.34, -0.2);
         cell.add(vent);
       }
     }
@@ -326,9 +331,9 @@ export class CanopyVisual {
     // 4 main lines per riser -> straight A/C lines + straight B/D cascades ~1.5m below canopy
     const spanOffsets = [-3.0, -2.0, -1.0, -0.35, 0.35, 1.0, 2.0, 3.0];
     const getCanopyAttach = (spanIdx: number, chordZ: number, tailDrop = 0) => {
-      const lx = spanIdx * CELL_WIDTH * 0.98;
-      // Attach cleanly below the lower skin (taking arch tilt & tail deflection into account) so lines never poke through cells
-      const ly = -Math.abs(spanIdx) * Math.abs(spanIdx) * 0.095 - CELL_HEIGHT * 0.56 - tailDrop;
+      const ang = spanIdx * (ARC_STEP / ARCH_RADIUS);
+      const lx = Math.sin(ang) * ARCH_RADIUS;
+      const ly = (Math.cos(ang) - 1) * ARCH_RADIUS - CELL_HEIGHT * 0.52 - tailDrop;
       const pt = new THREE.Vector3(lx, ly, chordZ);
       this.canopyGroup.localToWorld(pt);
       return pt;

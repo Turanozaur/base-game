@@ -102,4 +102,5 @@ export interface PhysicsSnapshot {
   rearRiserDeflection: number;
   onPlatformEdge: boolean;
   staticLineAttached: boolean;
+  staticLineAnchor: Vec3;
 }

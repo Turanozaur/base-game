@@ -18,6 +18,7 @@ export class JumperVisual {
   private readonly stashBagMesh: THREE.Mesh;
   private readonly deployedPcGroup = new THREE.Group();
   private readonly bridleRibbon: THREE.Mesh;
+  private readonly staticLineCord: THREE.Mesh;
 
   // Anchor in world space for the rig back / bridle attachment
   private readonly rigBackAnchor = new THREE.Object3D();
@@ -260,6 +261,15 @@ export class JumperVisual {
     this.bridleRibbon.frustumCulled = false;
     this.bridleRibbon.visible = false;
     scene.add(this.bridleRibbon);
+
+    // Static-line break-cord tether from guardrail to rig/PC
+    this.staticLineCord = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 1, 6),
+      new THREE.MeshBasicMaterial({ color: 0xeeeeee })
+    );
+    this.staticLineCord.frustumCulled = false;
+    this.staticLineCord.visible = false;
+    scene.add(this.staticLineCord);
   }
 
   public update(
@@ -410,7 +420,27 @@ export class JumperVisual {
     // Stashbag visible in right hand once canopy is packed post-landing
     this.stashBagMesh.visible = snapshot.canopyPacked;
 
-    // Deployed 46" PC & 2.7m bridle ribbon (hide once packed into stashbag)
+    // Static-line cord from guardrail anchor to jumper rig/hand while clipped or extracting
+    const showStaticCord =
+      snapshot.staticLineAttached &&
+      (snapshot.phase === 'PLATFORM' || snapshot.phase === 'FREEFALL' || snapshot.deployState === 'LINE_STRETCH');
+    this.staticLineCord.visible = showStaticCord;
+    if (showStaticCord) {
+      const anchor = new THREE.Vector3(
+        snapshot.staticLineAnchor.x,
+        snapshot.staticLineAnchor.y,
+        snapshot.staticLineAnchor.z
+      );
+      const rigPt = new THREE.Vector3();
+      this.rigBackAnchor.getWorldPosition(rigPt);
+      const dir = new THREE.Vector3().subVectors(rigPt, anchor);
+      const len = Math.max(0.05, dir.length());
+      this.staticLineCord.position.copy(anchor).addScaledVector(dir, 0.5);
+      this.staticLineCord.scale.set(1, len, 1);
+      this.staticLineCord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    }
+
+    // Deployed 42" PC & 2.7m bridle ribbon (hide once packed into stashbag)
     this.deployedPcGroup.visible = snapshot.pcDeployed && !snapshot.canopyPacked;
     this.bridleRibbon.visible = snapshot.pcDeployed && !snapshot.canopyPacked;
 

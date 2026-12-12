@@ -86,6 +86,7 @@ export class BaseJumpSimulation {
   private isStalled = false;
   private onPlatformEdge = false;
   private staticLineAttached = false;
+  private staticLineAnchor: Vec3 = vec3(0, ANTENNA_HEIGHT_M + 0.8, 0);
 
   // Physical pendulum state for jumper swinging on the ~5m suspension lines
   private swingPitchRad = 0;
@@ -120,7 +121,9 @@ export class BaseJumpSimulation {
   public setRigConfig(config: Partial<RigConfig>): void {
     this.rigConfig = { ...this.rigConfig, ...config };
     if (this.phase === 'PLATFORM') {
-      this.handOnPc = this.rigConfig.deploymentMethod === 'hand-held';
+      this.handOnPc =
+      this.rigConfig.deploymentMethod === 'hand-held' ||
+      (this.rigConfig.deploymentMethod === 'static-line' && this.staticLineAttached);
       if (this.rigConfig.deploymentMethod !== 'static-line') {
         this.staticLineAttached = false;
       }
@@ -147,7 +150,9 @@ export class BaseJumpSimulation {
     this.actionHoldTimer = 0;
     this.handReachTimer = 0;
     this.autoPitchPending = false;
-    this.handOnPc = this.rigConfig.deploymentMethod === 'hand-held';
+    this.handOnPc =
+      this.rigConfig.deploymentMethod === 'hand-held' ||
+      (this.rigConfig.deploymentMethod === 'static-line' && this.staticLineAttached);
     this.waitingForJumpRelease = false;
     this.pcDeployed = false;
     this.pcPosition = vec3(0, ANTENNA_HEIGHT_M, 0);
@@ -174,6 +179,7 @@ export class BaseJumpSimulation {
     this.isStalled = false;
     this.onPlatformEdge = false;
     this.staticLineAttached = false;
+    this.staticLineAnchor = vec3(0, ANTENNA_HEIGHT_M + 0.8, 0);
     this.swingPitchRad = 0;
     this.swingPitchVel = 0;
     this.swingRollRad = 0;
@@ -243,7 +249,9 @@ export class BaseJumpSimulation {
       y: 0,
       z: normMove.z * walkSpeed,
     };
-    this.handOnPc = this.rigConfig.deploymentMethod === 'hand-held';
+    this.handOnPc =
+      this.rigConfig.deploymentMethod === 'hand-held' ||
+      (this.rigConfig.deploymentMethod === 'static-line' && this.staticLineAttached);
 
     if (moveLen > 0.08) {
       this.headingRad = Math.atan2(-normMove.x, -normMove.z);
@@ -291,7 +299,9 @@ export class BaseJumpSimulation {
       this.freefallTime = 0;
       this.actionHoldTimer = 0;
       this.waitingForJumpRelease = input.actionHeld;
-      this.handOnPc = this.rigConfig.deploymentMethod === 'hand-held';
+      this.handOnPc =
+      this.rigConfig.deploymentMethod === 'hand-held' ||
+      (this.rigConfig.deploymentMethod === 'static-line' && this.staticLineAttached);
     }
   }
 
@@ -353,8 +363,9 @@ export class BaseJumpSimulation {
 
     // Check deployment triggers
     if (this.rigConfig.deploymentMethod === 'static-line') {
-      if (this.position.y <= ANTENNA_HEIGHT_M - 2.3 || this.freefallTime >= 0.75) {
-        this.beginDeployment('BRIDLE_STRETCH');
+      // Static-line jumper tosses PC/bridle slightly off to the side on exit, and static line extracts pack almost immediately!
+      if (this.position.y <= ANTENNA_HEIGHT_M - 1.5 || this.freefallTime >= 0.48) {
+        this.beginDeployment('LINE_STRETCH');
       }
     } else if (this.rigConfig.deploymentMethod === 'hand-held') {
       this.handOnPc = true;
@@ -939,6 +950,7 @@ export class BaseJumpSimulation {
       rearRiserDeflection: this.rearRiserDeflection,
       onPlatformEdge: this.onPlatformEdge,
       staticLineAttached: this.staticLineAttached,
+      staticLineAnchor: { ...this.staticLineAnchor },
     };
   }
 }
