@@ -270,6 +270,11 @@ export class BaseJumpSimulation {
       // In Static Line mode, first press clips/attaches the static line at the exit; second press jumps!
       if (this.rigConfig.deploymentMethod === 'static-line' && !this.staticLineAttached) {
         this.staticLineAttached = true;
+        this.staticLineAnchor = vec3(
+          clamp(this.position.x, -PLATFORM_HALF_X_M, PLATFORM_HALF_X_M),
+          ANTENNA_HEIGHT_M + 0.85,
+          clamp(this.position.z, -PLATFORM_HALF_Z_M, PLATFORM_HALF_Z_M)
+        );
         return;
       }
 
