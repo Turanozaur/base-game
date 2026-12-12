@@ -633,9 +633,10 @@ export class BaseJumpSimulation {
       }
     }
 
-    this.leftToggleDeflection = lerp(this.leftToggleDeflection, leftBrake, dt * 10);
-    this.rightToggleDeflection = lerp(this.rightToggleDeflection, rightBrake, dt * 10);
-    this.frontRiserDeflection = lerp(this.frontRiserDeflection, frontSym, dt * 10);
+    this.leftToggleDeflection = lerp(this.leftToggleDeflection, leftBrake, dt * 7.5);
+    this.rightToggleDeflection = lerp(this.rightToggleDeflection, rightBrake, dt * 7.5);
+    // Smooth release on front risers (no abrupt snap when transitioning to brakes)
+    this.frontRiserDeflection = lerp(this.frontRiserDeflection, frontSym, frontSym > this.frontRiserDeflection ? dt * 8 : dt * 4.5);
     this.rearRiserDeflection = 0;
 
     const symBrake = Math.min(this.leftToggleDeflection, this.rightToggleDeflection);
@@ -901,12 +902,12 @@ export class BaseJumpSimulation {
       }
     }
 
-    // 2. High-voltage power-line (ЛЭП) collision along corridor (245, -520) -> (15, +480)
+    // 2. High-voltage power-line (ЛЭП) collision along corridor (290, -700) -> (40, +700)
     if (this.position.y >= 11.5 && this.position.y <= 21.0) {
-      const ax = 245;
-      const az = -520;
-      const dx = 15 - ax;
-      const dz = 480 - az;
+      const ax = 290;
+      const az = -700;
+      const dx = 40 - ax;
+      const dz = 700 - az;
       const lenSq = dx * dx + dz * dz;
       const tProj = clamp(((this.position.x - ax) * dx + (this.position.z - az) * dz) / lenSq, 0, 1);
       const cx = ax + dx * tProj;

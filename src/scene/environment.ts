@@ -41,43 +41,42 @@ function createSteppeGroundTexture(): THREE.CanvasTexture {
     ctx.fill();
   }
 
-  // Note: ground plane is 2400x2400m with repeat(1,1) so we can paint the REAL Baiserke roads 1:1!
-  // Center (512, 512) = Antenna at (0, 0). Scale: 1024px = 1200m => 1m ≈ 0.853px
-  const mToPx = (m: number) => 512 + m * (1024 / 1200);
+  // Note: ground plane is 1800x1800m so distant roads & Space Center sit at realistic unreachable scale
+  // Center (512, 512) = Antenna at (0, 0). Scale: 1024px = 1800m => 1m ≈ 0.569px
+  const mToPx = (m: number) => 512 + m * (1024 / 1800);
 
-  // 1. Main dirt road with distinct ~115-deg bend at SE corner of antenna (22, 22), heading SSW
+  // 1. Main dirt road with ~115-deg bend clearly visible South-Southeast of the antenna
   ctx.strokeStyle = 'rgba(196, 174, 142, 0.75)';
-  ctx.lineWidth = 4.5;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.moveTo(mToPx(350), mToPx(12));
-  ctx.lineTo(mToPx(38), mToPx(20));
-  // Distinct ~115-degree corner bend right at SE side of antenna
-  ctx.quadraticCurveTo(mToPx(22), mToPx(22), mToPx(8), mToPx(36));
-  ctx.lineTo(mToPx(-45), mToPx(72));
-  ctx.quadraticCurveTo(mToPx(-110), mToPx(112), mToPx(-260), mToPx(185));
+  ctx.moveTo(mToPx(520), mToPx(18));
+  ctx.lineTo(mToPx(48), mToPx(28));
+  ctx.quadraticCurveTo(mToPx(30), mToPx(30), mToPx(12), mToPx(44));
+  ctx.lineTo(mToPx(-55), mToPx(86));
+  ctx.quadraticCurveTo(mToPx(-140), mToPx(135), mToPx(-420), mToPx(280));
   ctx.stroke();
 
-  // 2. Eastern power-line (ЛЭП) dirt corridor running NNE <-> SSW (~135m East of antenna)
+  // 2. Eastern power-line (ЛЭП) dirt corridor running NNE <-> SSW (~160m East of antenna)
   ctx.strokeStyle = 'rgba(178, 156, 126, 0.58)';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.moveTo(mToPx(245), mToPx(-520));
-  ctx.lineTo(mToPx(15), mToPx(480));
+  ctx.moveTo(mToPx(290), mToPx(-700));
+  ctx.lineTo(mToPx(40), mToPx(700));
   ctx.stroke();
 
   ctx.strokeStyle = 'rgba(162, 142, 114, 0.45)';
-  ctx.lineWidth = 2.5;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(mToPx(260), mToPx(-520));
-  ctx.lineTo(mToPx(30), mToPx(480));
+  ctx.moveTo(mToPx(306), mToPx(-700));
+  ctx.lineTo(mToPx(56), mToPx(700));
   ctx.stroke();
 
-  // 3. Western A3 highway (~280m West)
-  ctx.strokeStyle = 'rgba(145, 142, 136, 0.75)';
-  ctx.lineWidth = 6;
+  // 3. Distant Western A3 highway (~460m West, unreachable)
+  ctx.strokeStyle = 'rgba(145, 142, 136, 0.72)';
+  ctx.lineWidth = 4.5;
   ctx.beginPath();
-  ctx.moveTo(mToPx(-260), mToPx(-580));
-  ctx.lineTo(mToPx(-300), mToPx(580));
+  ctx.moveTo(mToPx(-440), mToPx(-850));
+  ctx.lineTo(mToPx(-490), mToPx(850));
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -421,10 +420,10 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   sun.shadow.bias = -0.0005;
   scene.add(sun);
 
-  // Steppe ground (1200x1200m mapped 1:1 to real Baiserke satellite roads!)
+  // Steppe ground (1800x1800m mapped 1:1 to real Baiserke satellite roads!)
   const groundTex = createSteppeGroundTexture();
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(1200, 1200),
+    new THREE.PlaneGeometry(1800, 1800),
     new THREE.MeshStandardMaterial({
       map: groundTex,
       roughness: 0.95,
@@ -435,9 +434,9 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Outer steppe skirt beyond 1200m so horizon stays seamless
+  // Outer steppe skirt beyond 1800m so horizon stays seamless
   const outerGround = new THREE.Mesh(
-    new THREE.RingGeometry(595, 1300, 32),
+    new THREE.RingGeometry(895, 1500, 32),
     new THREE.MeshStandardMaterial({ color: 0x664e3d, roughness: 0.95 })
   );
   outerGround.rotation.x = -Math.PI / 2;
@@ -593,12 +592,12 @@ function buildPowerLines(scene: THREE.Scene): void {
   const pylonMat = new THREE.MeshStandardMaterial({ color: 0x4b4c50, metalness: 0.6, roughness: 0.55 });
   const wireMat = new THREE.LineBasicMaterial({ color: 0x1e2024 });
 
-  // 9 slim pylons extending far into the horizon along (245, -520) -> (15, +480) (~135m East of antenna)
-  const pylonCount = 9;
+  // 11 slim pylons extending far into the horizon along (290, -700) -> (40, +700) (~160m East of antenna)
+  const pylonCount = 11;
   const pylonCoords: [number, number][] = [];
   for (let i = 0; i < pylonCount; i++) {
     const t = i / (pylonCount - 1);
-    pylonCoords.push([245 + (15 - 245) * t, -520 + (480 - -520) * t]);
+    pylonCoords.push([290 + (40 - 290) * t, -700 + (700 - -700) * t]);
   }
 
   const wireAttachOffsets: [number, number, number][] = [
@@ -661,13 +660,13 @@ function buildSpaceCenter(scene: THREE.Scene): void {
   const whiteBldgMat = new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.72 });
   const dishMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f0, roughness: 0.45, metalness: 0.25 });
 
-  // Perimeter fence of Kokterek Space Center (~215m North, stopping cleanly WEST of the power-line corridor!)
+  // Huge, unreachable Kokterek Space Center perimeter wall (~380m-660m North, well west of power lines)
   const fencePts: [number, number][] = [
-    [-210, -295],
-    [15, -215],
-    [138, -230],
-    [172, -395],
-    [-195, -455],
+    [-310, -455],
+    [10, -375],
+    [185, -395],
+    [230, -640],
+    [-290, -690],
   ];
 
   for (let i = 0; i < fencePts.length; i++) {
@@ -676,45 +675,46 @@ function buildSpaceCenter(scene: THREE.Scene): void {
     const dx = x2 - x1;
     const dz = z2 - z1;
     const len = Math.hypot(dx, dz);
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(len, 2.6, 0.45), wallMat);
-    wall.position.set((x1 + x2) * 0.5, 1.3, (z1 + z2) * 0.5);
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(len, 4.4, 1.2), wallMat);
+    wall.position.set((x1 + x2) * 0.5, 2.2, (z1 + z2) * 0.5);
     wall.rotation.y = -Math.atan2(dz, dx);
     wall.castShadow = true;
     wall.receiveShadow = true;
     scene.add(wall);
   }
 
-  // Main white circular Space Communication Center plaza/building (~410m North)
+  // Main white circular Space Communication Center plaza/building (~600m North)
   const ringPlaza = new THREE.Mesh(
-    new THREE.RingGeometry(24, 34, 32),
+    new THREE.RingGeometry(36, 52, 32),
     whiteBldgMat
   );
   ringPlaza.rotation.x = -Math.PI / 2;
-  ringPlaza.position.set(-25, 0.08, -405);
+  ringPlaza.position.set(-40, 0.1, -595);
   scene.add(ringPlaza);
 
   const centerDome = new THREE.Mesh(
-    new THREE.CylinderGeometry(14, 16, 8, 24),
+    new THREE.CylinderGeometry(20, 24, 14, 24),
     whiteBldgMat
   );
-  centerDome.position.set(-25, 4, -405);
+  centerDome.position.set(-40, 7, -595);
   centerDome.castShadow = true;
   scene.add(centerDome);
 
-  // Two white satellite dishes inside the compound
+  // Large white satellite dishes inside the compound
   for (const [dx, dz] of [
-    [-55, -385],
-    [12, -392],
+    [-95, -565],
+    [25, -575],
+    [-35, -530],
   ]) {
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.2, 6, 8), wallMat);
-    ped.position.set(dx, 3, dz);
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.0, 9, 8), wallMat);
+    ped.position.set(dx, 4.5, dz);
     scene.add(ped);
 
     const dish = new THREE.Mesh(
-      new THREE.SphereGeometry(6.5, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.38),
+      new THREE.SphereGeometry(9.5, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.38),
       dishMat
     );
-    dish.position.set(dx, 7.2, dz);
+    dish.position.set(dx, 10.5, dz);
     dish.rotation.x = Math.PI * 0.72;
     scene.add(dish);
   }
