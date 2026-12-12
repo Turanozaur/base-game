@@ -12,6 +12,7 @@ export interface HudCallbacks {
   onRigChange: (cfg: Partial<RigConfig>) => void;
   onWindChange: (cfg: Partial<WindConfig>) => void;
   onReset: () => void;
+  onToggleMute: () => boolean;
 }
 
 export class GameHud {
@@ -83,6 +84,7 @@ export class GameHud {
 
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
           <div style="display:flex;gap:6px;">
+            <button class="compact-toggle-btn" id="btn-mute" title="Mute / Unmute">🔊</button>
             <button class="compact-toggle-btn" id="btn-location">Spot</button>
             <button class="compact-toggle-btn" id="btn-toggle-setup">${this.setupExpanded ? 'Hide Rig' : 'Rig & Wind'}</button>
           </div>
@@ -201,6 +203,12 @@ export class GameHud {
 
     this.bindSetupControls(hud, initialRig);
     this.bindTouchControls();
+
+    const muteBtn = hud.querySelector<HTMLButtonElement>('#btn-mute')!;
+    muteBtn.addEventListener('click', () => {
+      const muted = this.callbacks.onToggleMute();
+      muteBtn.textContent = muted ? '🔇' : '🔊';
+    });
 
     this.setupToggleBtn.addEventListener('click', () => {
       this.setupExpanded = !this.setupExpanded;

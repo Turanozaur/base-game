@@ -61,6 +61,12 @@ async function bootstrap() {
       onRigChange: (cfg) => sim.setRigConfig(cfg),
       onWindChange: (cfg) => sim.windField.setConfig(cfg),
       onReset: resetGame,
+      onToggleMute: () => {
+        sound.initOnGesture();
+        const next = !sound.isMuted();
+        sound.setMuted(next);
+        return next;
+      },
     }
   );
 

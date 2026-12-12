@@ -8,6 +8,18 @@ export class SoundEngine {
 
   private lastDeployState: DeployState = 'PACKED';
   private lastPhase: FlightPhase = 'PLATFORM';
+  private muted = false;
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.windGain && this.ctx) {
+      this.windGain.gain.setTargetAtTime(muted ? 0 : 0.025, this.ctx.currentTime, 0.04);
+    }
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
 
   public isRunning(): boolean {
     return this.ctx?.state === 'running';
@@ -78,7 +90,7 @@ export class SoundEngine {
   }
 
   private playOneShotBurst(freqHz: number, q: number, durationSec: number, gainPeak: number, isThump = false): void {
-    if (!this.ctx || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    if (this.muted || !this.ctx || !this.noiseBuffer || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
 
     if (isThump) {
@@ -127,8 +139,9 @@ export class SoundEngine {
 
     // Continuous wind pitch & volume driven by relative airspeed
     const normSpeed = clamp(airSpeed / 45, 0, 1);
-    const targetGain =
-      snapshot.phase === 'LANDED' || snapshot.phase === 'CRASHED'
+    const targetGain = this.muted
+      ? 0
+      : snapshot.phase === 'LANDED' || snapshot.phase === 'CRASHED'
         ? clamp(length(snapshot.windAtJumper) * 0.006, 0.01, 0.05)
         : 0.025 + Math.pow(normSpeed, 1.35) * 0.34;
     const targetFreq = 220 + normSpeed * 1150 + snapshot.turbulenceLevel * 180;
