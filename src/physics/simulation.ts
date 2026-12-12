@@ -527,7 +527,7 @@ export class BaseJumpSimulation {
 
       // Forward drive builds as cells pressurize
       const fwd = this.forwardXZ(this.canopyHeadingRad);
-      const targetHorizSpeed = lerp(2.0, 8.6, popCurve);
+      const targetHorizSpeed = lerp(2.0, 7.7, popCurve);
       const targetVx = fwd.x * targetHorizSpeed + this.lastWindSample.wind.x;
       const targetVz = fwd.z * targetHorizSpeed + this.lastWindSample.wind.z;
       this.velocity.x = lerp(this.velocity.x, targetVx, dt * (isSliderOff ? 6.0 : 3.5));
@@ -676,18 +676,18 @@ export class BaseJumpSimulation {
     const right = this.rightXZ(this.canopyHeadingRad);
     const bankMag = Math.abs(this.canopyRollRad);
 
-    // Equilibrium Angle-of-Attack aerodynamics tuned for Apex FLiK 266 (~24.7 m², ~8.6 m/s airspeed, ~4.3 m/s sink)
+    // Equilibrium Angle-of-Attack aerodynamics tuned for Apex FLiK 266 (~24.7 m², ~7.7 m/s / 28 km/h airspeed, ~3.85 m/s sink)
     // In a 10 m/s headwind, full flight stops and drifts backward unless diving on front risers.
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
     const effectiveAoA = clamp(
-      glideAngleRad + symBrake * 0.34 - this.frontRiserDeflection * 0.44 - bankMag * 0.34,
+      glideAngleRad + symBrake * 0.36 - this.frontRiserDeflection * 0.46 - bankMag * 0.34,
       -0.45,
       0.98
     );
 
     const canopyArea = 24.7;
-    let cl = clamp(0.14 + effectiveAoA * 0.86, 0.04, 1.28);
-    let cd = 0.269 + avgBrake * 0.42 + this.frontRiserDeflection * 0.02 + bankMag * 0.30;
+    let cl = clamp(0.18 + effectiveAoA * 1.08, 0.04, 1.35);
+    let cd = 0.341 + avgBrake * 0.48 + this.frontRiserDeflection * 0.02 + bankMag * 0.30;
 
     if (isStalled) {
       // Stalled canopy loses lift and collapses area -> drops hard (10-13 m/s sink)!
@@ -935,11 +935,13 @@ export class BaseJumpSimulation {
         this.landingOutcome = 'CRASH';
         this.crashReason = 'GROUND';
         if (canopyOut) this.deployState = 'COLLAPSED';
-      } else if (sinkRate <= 5.2 && horizSpeed <= 12.5) {
+      } else if (sinkRate <= 4.2 && horizSpeed <= 7.5) {
+        // Clean stand-up / run-out landing (<= ~27 km/h horiz, <= 4.2 m/s sink)
         this.phase = 'LANDED';
         this.landingOutcome = 'CLEAN';
         this.deployState = 'COLLAPSED';
-      } else if (sinkRate <= 8.2 && horizSpeed <= 16.5) {
+      } else if (sinkRate <= 6.0 && horizSpeed <= 10.5) {
+        // Realistic PLF / tumble threshold (<= ~38 km/h horiz, <= 6.0 m/s sink)
         this.phase = 'LANDED';
         this.landingOutcome = 'PLF';
         this.deployState = 'COLLAPSED';
