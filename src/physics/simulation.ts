@@ -676,7 +676,7 @@ export class BaseJumpSimulation {
     const rawToggleDiff = this.rightToggleDeflection - this.leftToggleDeflection;
     const absToggleDiff = Math.abs(rawToggleDiff);
     const progressiveDiff = Math.sign(rawToggleDiff) * (absToggleDiff * 0.32 + absToggleDiff * absToggleDiff * 0.68);
-    const toggleTurn = progressiveDiff * (isBrakedTurn ? 0.60 : 1.0);
+    const toggleTurn = progressiveDiff * (isBrakedTurn ? 1.05 : 1.0);
     const frontRiserTurn = frontTurn * 1.65;
     const turnInput = toggleTurn + frontRiserTurn;
 
