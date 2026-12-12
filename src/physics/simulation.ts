@@ -496,10 +496,10 @@ export class BaseJumpSimulation {
       if (lineT >= 1) {
         this.deployState = 'INFLATING';
         this.deployTimer = 0;
-        // Stronger opening pendulum kick based on body attitude & off-heading at line stretch!
-        const speedKick = clamp(jumperAirSpeed / 22, 0.4, 1.65);
-        this.swingPitchVel = (1.15 - this.pitchRad * 1.85) * speedKick;
-        this.swingRollVel = (-this.rollRad * 2.8 - this.targetOffHeadingRad * 1.2) * speedKick;
+        // Stronger, snappier opening pendulum kick based on body attitude & off-heading at line stretch!
+        const speedKick = clamp(jumperAirSpeed / 20, 0.45, 1.85);
+        this.swingPitchVel = (1.65 - this.pitchRad * 2.35) * speedKick;
+        this.swingRollVel = (-this.rollRad * 3.4 - this.targetOffHeadingRad * 1.55) * speedKick;
         this.prevHorizAir = jumperAirSpeed;
       }
     } else if (this.deployState === 'INFLATING') {
@@ -527,7 +527,7 @@ export class BaseJumpSimulation {
 
       // Forward drive builds as cells pressurize
       const fwd = this.forwardXZ(this.canopyHeadingRad);
-      const targetHorizSpeed = lerp(2.0, 8.6, popCurve);
+      const targetHorizSpeed = lerp(2.0, 9.2, popCurve);
       const targetVx = fwd.x * targetHorizSpeed + this.lastWindSample.wind.x;
       const targetVz = fwd.z * targetHorizSpeed + this.lastWindSample.wind.z;
       this.velocity.x = lerp(this.velocity.x, targetVx, dt * (isSliderOff ? 6.0 : 3.5));
@@ -581,9 +581,9 @@ export class BaseJumpSimulation {
   }
 
   private stepLinePendulum(dt: number, forwardAccelForce: number, turnRollDrive: number, gustTorque: number): void {
-    // Crisp gravity-driven pendulum: 1 clean opposite backswing, then settles vertically
-    const k = 8.5;
-    const damping = 2.25;
+    // Crisp, snappy gravity-driven pendulum: 1 clean opposite backswing, then settles vertically
+    const k = 14.5;
+    const damping = 2.85;
 
     const pitchAccel = -k * this.swingPitchRad - damping * this.swingPitchVel - forwardAccelForce;
     this.swingPitchVel += pitchAccel * dt;
@@ -676,17 +676,18 @@ export class BaseJumpSimulation {
     const right = this.rightXZ(this.canopyHeadingRad);
     const bankMag = Math.abs(this.canopyRollRad);
 
-    // Equilibrium Angle-of-Attack aerodynamics tuned for ~2:1 BASE canopy glide (~10 m/s forward, ~5 m/s sink)
+    // Equilibrium Angle-of-Attack aerodynamics tuned for realistic ~2:1 BASE canopy (~9.3 m/s airspeed, ~4.65 m/s sink)
+    // In a 10 m/s headwind, full flight stops and drifts slightly backward unless diving on front risers.
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
     const effectiveAoA = clamp(
-      glideAngleRad + symBrake * 0.25 - this.frontRiserDeflection * 0.42 - bankMag * 0.34,
+      glideAngleRad + symBrake * 0.28 - this.frontRiserDeflection * 0.44 - bankMag * 0.34,
       -0.45,
-      0.9
+      0.95
     );
 
-    const canopyArea = 20.5;
-    let cl = clamp(0.14 + effectiveAoA * 1.28, 0.04, 1.3);
-    let cd = 0.27 + avgBrake * 0.44 + this.frontRiserDeflection * 0.02 + bankMag * 0.34;
+    const canopyArea = 21.5;
+    let cl = clamp(0.14 + effectiveAoA * 0.86, 0.04, 1.25);
+    let cd = 0.269 + avgBrake * 0.42 + this.frontRiserDeflection * 0.02 + bankMag * 0.30;
 
     if (isStalled) {
       // Stalled canopy loses lift and collapses area -> drops hard (10-13 m/s sink)!
@@ -720,9 +721,9 @@ export class BaseJumpSimulation {
     const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.55);
     const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
 
-    // Forward trim & turn/front-riser acceleration (drops to near zero in a stall)
-    const trimDrive = (1 - symBrake * 0.72 + this.frontRiserDeflection * 0.85 + bankMag * 0.52) * (isStalled ? 0.02 : 1.0);
-    const forwardThrust = scale(fwd, trimDrive * 360);
+    // Front-riser dive thrust & brake speed trim (drops to near zero in a stall)
+    const trimDrive = (this.frontRiserDeflection * 0.65 - symBrake * 0.18 + bankMag * 0.22) * (isStalled ? 0.02 : 1.0);
+    const forwardThrust = scale(fwd, trimDrive * 340);
 
     // Lateral keel damping (canopy tracks where it's pointed relative to air)
     const sideAirSpeed = dot(airVel, right);

@@ -181,31 +181,35 @@ export class WorldScene {
     const rawPosY = this.camTarget.y + vertDist;
     const clampedPosY = Math.max(0.42, rawPosY);
 
-    // Opening shock camera "BOOM!" scaled by freefall delay (almost zero on static-line, strong on long delays!)
-    const delayIntensity = clamp((snapshot.freefallTime - 0.55) / 2.4, 0.06, 1.4);
+    // Opening shock camera "BOOM!" scaled by freefall delay (almost zero on static-line, sharp & punchy on long delays!)
+    const delayIntensity = clamp((snapshot.freefallTime - 0.55) / 2.2, 0.06, 1.55);
     const openingShock =
       snapshot.deployState === 'INFLATING'
-        ? Math.sin(snapshot.inflationProgress * Math.PI) * (showSlider ? 0.55 : 1.25) * delayIntensity
+        ? Math.pow(Math.sin(snapshot.inflationProgress * Math.PI), 0.7) * (showSlider ? 0.72 : 1.65) * delayIntensity
         : 0;
-    const shockShakeX = Math.sin(timeSec * 42) * openingShock * 0.38;
-    const shockShakeY = Math.cos(timeSec * 36) * openingShock * 0.45 - openingShock * 1.15;
+    const shockShakeX = Math.sin(timeSec * 58) * openingShock * 0.46;
+    const shockShakeY = Math.cos(timeSec * 50) * openingShock * 0.54 - openingShock * 1.55;
 
     const desiredPos = new THREE.Vector3(
-      this.camTarget.x + Math.sin(this.camYaw) * (horizDist + openingShock * 1.3) + shockShakeX,
-      clampedPosY + shockShakeY,
-      this.camTarget.z + Math.cos(this.camYaw) * (horizDist + openingShock * 1.3)
+      this.camTarget.x + Math.sin(this.camYaw) * (horizDist + openingShock * 1.5),
+      clampedPosY,
+      this.camTarget.z + Math.cos(this.camYaw) * (horizDist + openingShock * 1.5)
     );
-    this.camPos.lerp(desiredPos, clamp(dt * (openingShock > 0.1 ? 10 : 14), 0, 1));
+    this.camPos.lerp(desiredPos, clamp(dt * (openingShock > 0.08 ? 22 : 14), 0, 1));
 
     // When looking upward from the ground, tilt lookAt upward instead of stopping at ground level
     const lookTarget = this.camTarget.clone();
-    lookTarget.y += shockShakeY * 0.45;
-    lookTarget.x += shockShakeX * 0.4;
+    lookTarget.y += shockShakeY * 0.55;
+    lookTarget.x += shockShakeX * 0.5;
     if (rawPosY < 0.42) {
       lookTarget.y += (0.42 - rawPosY) * 1.45;
     }
 
-    this.camera.position.copy(this.camPos);
+    this.camera.position.set(
+      this.camPos.x + shockShakeX,
+      Math.max(0.35, this.camPos.y + shockShakeY),
+      this.camPos.z
+    );
     this.camera.lookAt(lookTarget);
 
     this.renderer.render(this.scene, this.camera);
