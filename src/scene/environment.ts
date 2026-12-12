@@ -77,13 +77,6 @@ function createSteppeGroundTexture(): THREE.CanvasTexture {
   ctx.lineTo(mToPx(-300), mToPx(580));
   ctx.stroke();
 
-  // 4. Mototrassa dirt tracks to the North-Northeast
-  ctx.strokeStyle = 'rgba(182, 158, 128, 0.5)';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath();
-  ctx.ellipse(mToPx(65), mToPx(-185), 55, 32, 0.25, 0, Math.PI * 2);
-  ctx.stroke();
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -665,12 +658,12 @@ function buildSpaceCenter(scene: THREE.Scene): void {
   const whiteBldgMat = new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.72 });
   const dishMat = new THREE.MeshStandardMaterial({ color: 0xf2f2f0, roughness: 0.45, metalness: 0.25 });
 
-  // Perimeter fence of Kokterek Space Center (~210m-250m North of antenna, matching satellite polygon)
+  // Perimeter fence of Kokterek Space Center (~215m North, stopping cleanly WEST of the power-line corridor!)
   const fencePts: [number, number][] = [
     [-210, -295],
     [15, -215],
-    [220, -230],
-    [275, -395],
+    [138, -230],
+    [172, -395],
     [-195, -455],
   ];
 
