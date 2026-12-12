@@ -108,7 +108,7 @@ export class BaseJumpSimulation {
       deploymentMethod: 'boc',
       sliderConfig: 'slider-off',
       pcSizeInches: 42,
-      bridleLengthM: 2.7,
+      bridleLengthM: 3.2,
       ...rigConfig,
     };
     this.windField = new WindField({
@@ -463,37 +463,43 @@ export class BaseJumpSimulation {
     const jumperAirSpeed = length(sub(this.velocity, this.lastWindSample.wind));
     const speedFactor = clamp(jumperAirSpeed / 22.0, 0.45, 2.0);
 
-    // Update PC drag relative to air (starts at jumper velocity, decelerates in airflow)
+    // Update PC drag relative to air (starts folded with low drag, fills as bridle stretches taut)
     const pcAirVel = sub(this.pcVelocity, this.lastWindSample.wind);
     const pcSpeed = length(pcAirVel);
+    const offsetNow = sub(this.pcPosition, this.position);
+    const distNow = length(offsetNow);
+    const bridleMax = this.rigConfig.bridleLengthM;
     if (pcSpeed > 0.05) {
-      // PC only catches full drag once bridle approaches tautness
-      const pcFill = this.deployState === 'PC_PITCH' ? 0.55 : 1.0;
+      const pcFill =
+        this.deployState === 'PC_PITCH'
+          ? 0.22
+          : this.deployState === 'BRIDLE_STRETCH'
+            ? clamp(distNow / Math.max(0.5, bridleMax), 0.28, 1.0)
+            : 1.0;
       const pcDrag = scale(normalize(pcAirVel), -0.5 * AIR_DENSITY * pcSpeed * pcSpeed * 0.95 * pcFill);
       this.pcVelocity = add(this.pcVelocity, scale(pcDrag, dt / 0.85));
     }
     this.pcVelocity.y -= GRAVITY * 0.35 * dt;
     this.pcPosition = add(this.pcPosition, scale(this.pcVelocity, dt));
 
-    const bridleMax = this.rigConfig.bridleLengthM;
     const lineLength = 6.2; // proportional line length for 6.5m canopy span
 
     if (this.deployState === 'PC_PITCH') {
-      const burbleDuration = 0.34 / clamp(speedFactor, 0.65, 1.55);
+      const burbleDuration = 0.38 / clamp(speedFactor, 0.65, 1.55);
       this.applyFreefallGravityAndDrag(dt, 1.0);
       if (this.deployTimer >= burbleDuration) {
         this.deployState = 'BRIDLE_STRETCH';
         this.deployTimer = 0;
       }
     } else if (this.deployState === 'BRIDLE_STRETCH') {
-      this.applyFreefallGravityAndDrag(dt, 1.1);
+      this.applyFreefallGravityAndDrag(dt, 1.08);
       const offset = sub(this.pcPosition, this.position);
       const dist = length(offset);
       if (dist > bridleMax) {
         this.pcPosition = add(this.position, scale(normalize(offset), bridleMax));
       }
-      const bridleDuration = 0.42 / speedFactor;
-      if (this.deployTimer >= bridleDuration) {
+      const bridleDuration = 0.52 / speedFactor;
+      if ((this.deployTimer >= bridleDuration && dist >= bridleMax * 0.88) || this.deployTimer >= bridleDuration * 1.4) {
         this.deployState = 'LINE_STRETCH';
         this.deployTimer = 0;
       }

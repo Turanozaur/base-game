@@ -28,7 +28,7 @@ export interface RigConfig {
   deploymentMethod: DeploymentMethod;
   sliderConfig: SliderConfig;
   pcSizeInches: 42;
-  bridleLengthM: 2.7;
+  bridleLengthM: number;
 }
 
 export interface WindConfig {

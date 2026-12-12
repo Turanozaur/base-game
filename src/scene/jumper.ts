@@ -600,8 +600,17 @@ export class JumperVisual {
         this.deployedPcGroup.scale.set(0.9, 0.85, 0.9);
         this.deployedPcGroup.lookAt(startPos);
         this.deployedPcGroup.rotateX(-Math.PI / 2);
+      } else if (snapshot.deployState === 'PC_PITCH' || snapshot.deployState === 'BRIDLE_STRETCH') {
+        // Folded/crumpled right after throw, unfolding into full mushroom dome as the bridle stretches taut
+        const bridleTaut = Math.max(0, Math.min(1, (bridleDist - 0.45) / 2.3));
+        const unfold = snapshot.deployState === 'PC_PITCH' ? bridleTaut * 0.38 : 0.38 + 0.62 * bridleTaut;
+        const radScale = 0.30 + 0.70 * unfold;
+        const hScale = 0.68 + 0.32 * unfold;
+        this.deployedPcGroup.scale.set(radScale, hScale, radScale);
+        this.deployedPcGroup.lookAt(startPos);
+        this.deployedPcGroup.rotateX(-Math.PI / 2);
       } else {
-        // Extracting in freefall: full 46" inflated dome pulling away from jumper
+        // Line stretch / inflating: full 42" inflated dome pulling away from jumper
         this.deployedPcGroup.scale.set(1, 1, 1);
         this.deployedPcGroup.lookAt(startPos);
         this.deployedPcGroup.rotateX(-Math.PI / 2);

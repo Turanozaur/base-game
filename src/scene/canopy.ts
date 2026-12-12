@@ -77,6 +77,7 @@ export class CanopyVisual {
   private readonly redLinePositions = new Float32Array(10 * 2 * 3);
 
   private readonly sliderMesh: THREE.Mesh;
+  private readonly tailPocketMesh: THREE.Mesh;
   private readonly leftToggleMesh: THREE.Mesh;
   private readonly rightToggleMesh: THREE.Mesh;
 
@@ -169,6 +170,14 @@ export class CanopyVisual {
     );
     this.root.add(this.sliderMesh);
 
+    // Tail-pocket pouch on rear/tail of center cell (holds stowed lines until full line stretch)
+    this.tailPocketMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.85 })
+    );
+    this.tailPocketMesh.position.set(0, -CELL_HEIGHT * 0.54, CHORD * 0.44);
+    this.canopyGroup.add(this.tailPocketMesh);
+
     // Yellow toggles
     const toggleMat = new THREE.MeshStandardMaterial({ color: 0xf2c811, roughness: 0.5 });
     this.leftToggleMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 6), toggleMat);
@@ -217,10 +226,10 @@ export class CanopyVisual {
     let heightScale = 1;
 
     if (snapshot.deployState === 'LINE_STRETCH') {
-      // Tight vertical fabric bundle at line stretch before center cell pops
-      spanScale = 0.14;
-      chordScale = 0.18;
-      heightScale = 1.35;
+      // Tight rolled nylon pack bundle at line stretch (cells not spread out yet)
+      spanScale = 0.08;
+      chordScale = 0.14;
+      heightScale = 0.65;
     } else if (snapshot.deployState === 'INFLATING') {
       const choke = showSlider ? 0.22 + 0.78 * snapshot.sliderProgress : 0.3 + 0.7 * snapshot.inflationProgress;
       spanScale = choke;
@@ -257,6 +266,20 @@ export class CanopyVisual {
     this.redLineSegments.visible = showLines;
 
     this.canopyGroup.scale.set(spanScale, heightScale, chordScale);
+
+    // Keep tail-pocket pouch constant real-world size (~32x18x30 cm during pack, tucked smaller on open canopy)
+    const isLineStretch = snapshot.deployState === 'LINE_STRETCH';
+    this.tailPocketMesh.visible = snapshot.deployState !== 'COLLAPSED';
+    if (this.tailPocketMesh.visible) {
+      const tpW = isLineStretch ? 0.34 : 0.28;
+      const tpH = isLineStretch ? 0.20 : 0.08;
+      const tpD = isLineStretch ? 0.30 : 0.20;
+      this.tailPocketMesh.scale.set(
+        tpW / Math.max(0.05, spanScale),
+        tpH / Math.max(0.05, heightScale),
+        tpD / Math.max(0.05, chordScale)
+      );
+    }
 
     // Center-out sequential cell inflation + realistic trailing-edge-only toggle deflection!
     for (let i = 0; i < NUM_CELLS; i++) {
@@ -353,23 +376,32 @@ export class CanopyVisual {
       return pt;
     };
 
+    const bundleTop = getCanopyAttach(0, CHORD * 0.44);
     for (let i = 0; i < 8; i++) {
       const isLeft = i < 4;
       const idx = spanOffsets[i];
       const frontRiser = isLeft ? lFrontTop : rFrontTop;
       const rearRiser = isLeft ? lRearTop : rRearTop;
 
-      const aPt = getCanopyAttach(idx, -CHORD * 0.36);
-      const bPt = getCanopyAttach(idx, -CHORD * 0.12);
-      const abCascade = frontRiser.clone().lerp(aPt, 0.7);
-      addBlackLine(frontRiser, aPt);
-      addBlackLine(abCascade, bPt);
+      if (isLineStretch) {
+        // Rubber-banded line bundle unspooling straight into the tail-pocket before snapping open
+        const tinyOff = idx * 0.005;
+        const targetPt = bundleTop.clone().add(new THREE.Vector3(tinyOff, 0, 0));
+        addBlackLine(frontRiser, targetPt);
+        addBlackLine(rearRiser, targetPt);
+      } else {
+        const aPt = getCanopyAttach(idx, -CHORD * 0.36);
+        const bPt = getCanopyAttach(idx, -CHORD * 0.12);
+        const abCascade = frontRiser.clone().lerp(aPt, 0.7);
+        addBlackLine(frontRiser, aPt);
+        addBlackLine(abCascade, bPt);
 
-      const cPt = getCanopyAttach(idx, CHORD * 0.12);
-      const dPt = getCanopyAttach(idx, CHORD * 0.36);
-      const cdCascade = rearRiser.clone().lerp(cPt, 0.7);
-      addBlackLine(rearRiser, cPt);
-      addBlackLine(cdCascade, dPt);
+        const cPt = getCanopyAttach(idx, CHORD * 0.12);
+        const dPt = getCanopyAttach(idx, CHORD * 0.36);
+        const cdCascade = rearRiser.clone().lerp(cPt, 0.7);
+        addBlackLine(rearRiser, cPt);
+        addBlackLine(cdCascade, dPt);
+      }
     }
 
     this.blackLineSegments.geometry.attributes.position.needsUpdate = true;
@@ -398,31 +430,36 @@ export class CanopyVisual {
       0.05 - snapshot.rightToggleDeflection * 0.22
     );
 
-    const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) =>
-      getCanopyAttach(idx, CHORD * 0.46, snapshot.leftToggleDeflection * 0.58)
-    );
-    const leftTailCenter = new THREE.Vector3()
-      .add(leftTailPts[0])
-      .add(leftTailPts[1])
-      .add(leftTailPts[2])
-      .add(leftTailPts[3])
-      .multiplyScalar(0.25);
-    const leftBrakeCascade = leftHand.clone().lerp(leftTailCenter, 0.65); // ~1.7-1.8m below canopy, centered!
-    addRedLine(leftHand, leftBrakeCascade);
-    for (const tp of leftTailPts) addRedLine(leftBrakeCascade, tp);
+    if (isLineStretch) {
+      addRedLine(leftHand, bundleTop);
+      addRedLine(rightHand, bundleTop);
+    } else {
+      const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) =>
+        getCanopyAttach(idx, CHORD * 0.46, snapshot.leftToggleDeflection * 0.58)
+      );
+      const leftTailCenter = new THREE.Vector3()
+        .add(leftTailPts[0])
+        .add(leftTailPts[1])
+        .add(leftTailPts[2])
+        .add(leftTailPts[3])
+        .multiplyScalar(0.25);
+      const leftBrakeCascade = leftHand.clone().lerp(leftTailCenter, 0.65); // ~1.7-1.8m below canopy, centered!
+      addRedLine(leftHand, leftBrakeCascade);
+      for (const tp of leftTailPts) addRedLine(leftBrakeCascade, tp);
 
-    const rightTailPts = [0.35, 1.0, 2.0, 3.0].map((idx) =>
-      getCanopyAttach(idx, CHORD * 0.46, snapshot.rightToggleDeflection * 0.58)
-    );
-    const rightTailCenter = new THREE.Vector3()
-      .add(rightTailPts[0])
-      .add(rightTailPts[1])
-      .add(rightTailPts[2])
-      .add(rightTailPts[3])
-      .multiplyScalar(0.25);
-    const rightBrakeCascade = rightHand.clone().lerp(rightTailCenter, 0.65);
-    addRedLine(rightHand, rightBrakeCascade);
-    for (const tp of rightTailPts) addRedLine(rightBrakeCascade, tp);
+      const rightTailPts = [0.35, 1.0, 2.0, 3.0].map((idx) =>
+        getCanopyAttach(idx, CHORD * 0.46, snapshot.rightToggleDeflection * 0.58)
+      );
+      const rightTailCenter = new THREE.Vector3()
+        .add(rightTailPts[0])
+        .add(rightTailPts[1])
+        .add(rightTailPts[2])
+        .add(rightTailPts[3])
+        .multiplyScalar(0.25);
+      const rightBrakeCascade = rightHand.clone().lerp(rightTailCenter, 0.65);
+      addRedLine(rightHand, rightBrakeCascade);
+      for (const tp of rightTailPts) addRedLine(rightBrakeCascade, tp);
+    }
 
     this.redLineSegments.geometry.attributes.position.needsUpdate = true;
 
