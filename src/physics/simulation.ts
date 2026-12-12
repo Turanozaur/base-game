@@ -705,18 +705,28 @@ export class BaseJumpSimulation {
     // Flat braked turns stay below 0.16 rad bank and avoid spiral dive altitude loss
     const turnDive = Math.max(0, bankMag - 0.16);
 
+    // Swoop / plane-out energy: after a front-riser dive (2-3s+), releasing risers with excess airspeed (>8.2 m/s)
+    // pitches the canopy level and converts speed into flat ground-skimming lift ("подушка").
+    const excessSpeed =
+      !isStalled && turnDive < 0.15 && this.frontRiserDeflection < 0.25
+        ? clamp((horizAir - 8.2) / 5.5, 0, 1.2)
+        : 0;
+
     // Equilibrium Angle-of-Attack aerodynamics tuned for Apex FLiK 266 (~24.7 m², ~7.7 m/s / 28 km/h airspeed, ~3.85 m/s sink)
     // In a 10 m/s headwind, full flight stops and drifts backward unless diving on front risers.
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
     const effectiveAoA = clamp(
-      glideAngleRad + symBrake * 0.36 - this.frontRiserDeflection * 0.46 - turnDive * 0.48,
+      glideAngleRad + symBrake * 0.36 + excessSpeed * 0.38 - this.frontRiserDeflection * 0.46 - turnDive * 0.48,
       -0.45,
       0.98
     );
 
     const canopyArea = 24.7;
     let cl = clamp(0.18 + effectiveAoA * 1.08, 0.04, 1.35);
-    let cd = 0.341 + avgBrake * 0.48 * (1 - turnDive * 0.55) + this.frontRiserDeflection * 0.02 + turnDive * 0.06;
+    let cd = 0.341 + avgBrake * 0.48 * (1 - turnDive * 0.55) - this.frontRiserDeflection * 0.08 + turnDive * 0.06;
+    if (excessSpeed > 0) {
+      cd *= 1 - excessSpeed * 0.32 * (1 - symBrake * 0.7);
+    }
 
     if (isStalled) {
       // Stalled canopy progressively loses lift and collapses drag area over 5-7s -> high sink crash
@@ -747,11 +757,14 @@ export class BaseJumpSimulation {
     // Early pressurization settling: first ~1.1s after opening, canopy still settles faster before full 2:1 glide
     const pressurizeFactor = clamp(0.78 + (this.canopyTime / 1.1) * 0.22, 0.78, 1.0);
     const rawLiftMag = q * cl * pressurizeFactor;
-    const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.72) * (1.0 - turnDive * 0.36);
+    const sinkArrest = clamp((-airVel.y - 0.35) / 2.0, 0, 1);
+    const swoopLiftBoost = excessSpeed * (0.42 + sinkArrest * 0.46);
+    const maxSteadyLift =
+      JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.72 + swoopLiftBoost) * (1.0 - turnDive * 0.36);
     const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
 
     // Front-riser dive thrust, spiral dive speed buildup & brake speed trim (drops to near zero in a stall)
-    const trimDrive = (this.frontRiserDeflection * 0.65 - symBrake * 0.18 + turnDive * 0.95) * (isStalled ? 0.02 : 1.0);
+    const trimDrive = (this.frontRiserDeflection * 1.15 - symBrake * 0.18 + turnDive * 0.95) * (isStalled ? 0.02 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 340);
 
     // Lateral keel damping (canopy tracks where it's pointed relative to air)
