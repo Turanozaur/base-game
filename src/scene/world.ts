@@ -177,15 +177,24 @@ export class WorldScene {
     const rawPosY = this.camTarget.y + vertDist;
     const clampedPosY = Math.max(0.42, rawPosY);
 
+    // Opening shock camera jolt & lag during canopy inflation
+    const openingShock =
+      snapshot.deployState === 'INFLATING'
+        ? Math.sin(snapshot.inflationProgress * Math.PI) * (showSlider ? 0.45 : 1.0)
+        : 0;
+    const shockShakeX = Math.sin(timeSec * 31) * openingShock * 0.22;
+    const shockShakeY = Math.cos(timeSec * 24) * openingShock * 0.28 - openingShock * 0.75;
+
     const desiredPos = new THREE.Vector3(
-      this.camTarget.x + Math.sin(this.camYaw) * horizDist,
-      clampedPosY,
+      this.camTarget.x + Math.sin(this.camYaw) * horizDist + shockShakeX,
+      clampedPosY + shockShakeY,
       this.camTarget.z + Math.cos(this.camYaw) * horizDist
     );
-    this.camPos.lerp(desiredPos, clamp(dt * 14, 0, 1));
+    this.camPos.lerp(desiredPos, clamp(dt * (openingShock > 0.1 ? 8.5 : 14), 0, 1));
 
     // When looking upward from the ground, tilt lookAt upward instead of stopping at ground level
     const lookTarget = this.camTarget.clone();
+    lookTarget.y += shockShakeY * 0.35;
     if (rawPosY < 0.42) {
       lookTarget.y += (0.42 - rawPosY) * 1.45;
     }

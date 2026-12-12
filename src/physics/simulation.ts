@@ -62,6 +62,7 @@ export class BaseJumpSimulation {
 
   private canopyPosition: Vec3 = vec3(0, ANTENNA_HEIGHT_M, 0);
   private canopyHeadingRad = 0;
+  private canopyTurnRate = 0;
   private canopyPitchRad = 0;
   private canopyRollRad = 0;
   private offHeadingRad = 0;
@@ -146,6 +147,7 @@ export class BaseJumpSimulation {
     this.pcVelocity = vec3(0, 0, 0);
     this.canopyPosition = vec3(0, ANTENNA_HEIGHT_M, 0);
     this.canopyHeadingRad = 0;
+    this.canopyTurnRate = 0;
     this.canopyPitchRad = 0;
     this.canopyRollRad = 0;
     this.offHeadingRad = 0;
@@ -585,12 +587,14 @@ export class BaseJumpSimulation {
     const frontRiserTurn = frontTurn * 1.65;
     const turnInput = toggleTurn + frontRiserTurn;
 
-    // Canopy heading & bank (negative rollZ banks INTO the turn!)
-    const maxTurnRate = 1.85; // rad/s
-    this.canopyHeadingRad = wrapAngleRad(this.canopyHeadingRad - turnInput * maxTurnRate * dt);
+    // Canopy heading & bank with realistic canopy inertia (~0.35s lag instead of instant snap)
+    const maxTurnRate = 1.75; // rad/s
+    const targetTurnRate = turnInput * maxTurnRate;
+    this.canopyTurnRate = lerp(this.canopyTurnRate, targetTurnRate, dt * 3.1);
+    this.canopyHeadingRad = wrapAngleRad(this.canopyHeadingRad - this.canopyTurnRate * dt);
     const bankScale = isBrakedTurn ? 0.25 : frontTurn !== 0 ? 0.68 : 0.55;
     const targetRoll = clamp(-turnInput * bankScale, -0.78, 0.78);
-    this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * 5.5);
+    this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * 3.2);
 
     // Relative airspeed vector
     const airVel = sub(this.velocity, this.lastWindSample.wind);
