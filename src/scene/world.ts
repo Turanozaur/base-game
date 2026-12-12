@@ -80,6 +80,8 @@ export class WorldScene {
     if (w === this.lastWidth && h === this.lastHeight) return;
     this.lastWidth = w;
     this.lastHeight = h;
+    const isLandscapePhone = w > h && h <= 520;
+    this.camera.fov = isLandscapePhone ? 53 : 62;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
@@ -121,9 +123,9 @@ export class WorldScene {
     // Update wind dust particles
     this.windParticles.update(dt, snapshot.position, snapshot.windAtJumper);
 
-    // 3rd-person GTA-style camera follow (~10% closer on landscape phones)
+    // 3rd-person GTA-style camera follow (noticeably closer on landscape phones)
     const isLandscapePhone = this.lastWidth > this.lastHeight && this.lastHeight <= 520;
-    const distScale = isLandscapePhone ? 0.89 : 1.0;
+    const distScale = isLandscapePhone ? 0.74 : 1.0;
     const targetDist =
       (snapshot.phase === 'PLATFORM'
         ? 4.6
