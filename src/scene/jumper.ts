@@ -31,7 +31,8 @@ export class JumperVisual {
 
     const blackCloth = new THREE.MeshStandardMaterial({ map: jacketTex, roughness: 0.85 });
     const darkPants = new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.88 });
-    const blackHelmetMat = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.35, metalness: 0.25 });
+    const blackHelmetMat = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.74, metalness: 0.04 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1916, roughness: 0.94 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a886, roughness: 0.7 });
     const sneakerMat = new THREE.MeshStandardMaterial({ color: 0xd9d6ce, roughness: 0.75 });
     const rigBlackMat = new THREE.MeshStandardMaterial({ map: rigTex, roughness: 0.72 });
@@ -93,34 +94,55 @@ export class JumperVisual {
     this.rigBackAnchor.position.set(0, 1.25, 0.24);
     this.bodyPivot.add(this.rigBackAnchor);
 
-    // Dark jacket collar + Face + Open-face Black Helmet (no GoPro)
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.1, 10), blackCloth);
+    // Dark jacket collar + Oval Egg-Shaped Human Head + Short Hair + Matte Skate/BASE Helmet
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.085, 0.09, 12), blackCloth);
     collar.position.y = 1.43;
     this.bodyPivot.add(collar);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), skinMat);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 14), skinMat);
+    head.scale.set(0.88, 1.18, 0.96); // natural egg-shaped human head
     head.position.y = 1.56;
     head.castShadow = true;
     this.bodyPivot.add(head);
 
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x16181c });
-    for (const sx of [-0.04, 0.04]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 6), eyeMat);
-      eye.position.set(sx, 1.57, -0.105);
+    for (const sx of [-0.034, 0.034]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), eyeMat);
+      eye.position.set(sx, 1.575, -0.092);
       this.bodyPivot.add(eye);
     }
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.032, 0.025), skinMat);
-    nose.position.set(0, 1.545, -0.115);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.03, 0.02), skinMat);
+    nose.position.set(0, 1.548, -0.102);
     this.bodyPivot.add(nose);
 
+    // Short cropped hair peeking out under the back rim of the helmet
+    const backHair = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.088, 0.078, 0.075, 12, 1, false, Math.PI * 0.65, Math.PI * 0.7),
+      hairMat
+    );
+    backHair.position.set(0, 1.505, 0.018);
+    this.bodyPivot.add(backHair);
+
+    // Matte skate-style BASE helmet (elongated front-to-back, low rear coverage)
     const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.132, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      new THREE.SphereGeometry(0.118, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.61),
       blackHelmetMat
     );
-    helmet.position.set(0, 1.575, 0.008);
-    helmet.rotation.x = 0.12;
+    helmet.scale.set(0.95, 1.12, 1.07);
+    helmet.position.set(0, 1.585, 0.01);
+    helmet.rotation.x = 0.16;
     helmet.castShadow = true;
     this.bodyPivot.add(helmet);
+
+    // Thin helmet chin strap
+    const chinStrap = new THREE.Mesh(
+      new THREE.TorusGeometry(0.092, 0.006, 6, 14, Math.PI),
+      harnessMat
+    );
+    chinStrap.rotation.y = Math.PI / 2;
+    chinStrap.rotation.z = -Math.PI * 0.62;
+    chinStrap.position.set(0, 1.515, -0.015);
+    this.bodyPivot.add(chinStrap);
 
     // Articulated rounded arms (CapsuleGeometry upper arm + forearm + rounded human hands)
     const makeArm = (side: -1 | 1, shoulder: THREE.Group, elbow: THREE.Group) => {
