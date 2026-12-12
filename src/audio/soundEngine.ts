@@ -146,8 +146,20 @@ export class SoundEngine {
           this.playOneShotBurst(120, 1.5, 0.55, 0.45, true);
           this.playOneShotBurst(1800, 4.0, 0.45, 0.35);
         } else {
-          this.playOneShotBurst(75, 1.0, 0.38, 0.45, true);
-          this.playOneShotBurst(320, 0.8, 0.28, 0.28);
+          // Layered realistic heavy ground/tower impact scaled by impact speed
+          const impactIntensity = clamp(length(snapshot.velocity) / 42, 0.35, 1.0);
+          // 1. Deep sub-bass earth thud
+          this.playOneShotBurst(95, 1.0, 0.48, 0.55 * impactIntensity, true);
+          // 2. Dirt/grass crunch & body impact burst
+          this.playOneShotBurst(420, 0.7, 0.32, 0.42 * impactIntensity);
+          this.playOneShotBurst(1600, 1.2, 0.2, 0.24 * impactIntensity);
+          // 3. Secondary bounce/skid thud for high-speed impacts
+          if (impactIntensity > 0.45 && this.ctx) {
+            setTimeout(() => {
+              this.playOneShotBurst(65, 1.0, 0.28, 0.28 * impactIntensity, true);
+              this.playOneShotBurst(300, 0.8, 0.22, 0.18 * impactIntensity);
+            }, 170);
+          }
         }
       }
       this.lastPhase = snapshot.phase;

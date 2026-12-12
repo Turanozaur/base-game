@@ -828,8 +828,36 @@ export class BaseJumpSimulation {
       this.pitchRad = lerp(this.pitchRad, 0, dt * 8);
       this.rollRad = lerp(this.rollRad, 0, dt * 8);
     } else {
-      // CRASHED: stay where impact occurred (on ground or hung up on antenna!)
-      this.velocity = scale(this.velocity, Math.max(0, 1 - dt * 5));
+      // CRASHED: realistic ground bounce/skid if at ground, or stay hung up if on antenna/powerline
+      if (this.position.y < 0.8 && this.crashReason === 'GROUND') {
+        if (this.position.y <= 0 && this.velocity.y < -4.0) {
+          // Low-restitution bounce on hard impact
+          this.velocity.y = -this.velocity.y * 0.22;
+        } else if (this.position.y > 0) {
+          this.velocity.y -= GRAVITY * dt;
+        } else {
+          this.position.y = 0;
+          this.velocity.y = 0;
+        }
+        // Skid/tumble across the steppe dirt
+        this.position.x += this.velocity.x * dt;
+        this.position.z += this.velocity.z * dt;
+        if (this.position.y < 0) {
+          this.position.y = 0;
+          this.velocity.y = 0;
+        }
+        const friction = this.position.y > 0.02 ? 0.6 : 4.2;
+        this.velocity.x *= Math.max(0, 1 - friction * dt);
+        this.velocity.z *= Math.max(0, 1 - friction * dt);
+
+        const horizSpd = Math.hypot(this.velocity.x, this.velocity.z);
+        if (horizSpd > 0.5) {
+          this.pitchRad = clamp(this.pitchRad + horizSpd * 0.25 * dt, -1.6, 1.6);
+          this.rollRad = clamp(this.rollRad + horizSpd * 0.18 * dt, -1.2, 1.2);
+        }
+      } else {
+        this.velocity = scale(this.velocity, Math.max(0, 1 - dt * 5));
+      }
     }
 
     // Canopy settles relative to jumper's impact altitude (hangs down from mast if crashed on antenna!)
