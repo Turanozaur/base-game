@@ -90,6 +90,7 @@ export interface PhysicsSnapshot {
   canopyRollRad: number;
   offHeadingDeg: number;
   stallWarning: boolean;
+  isStalled: boolean;
   freefallTime: number;
   canopyTime: number;
   leftToggleDeflection: number;

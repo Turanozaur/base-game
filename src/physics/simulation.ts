@@ -80,6 +80,7 @@ export class BaseJumpSimulation {
   private rearRiserDeflection = 0;
   private stallLevel = 0;
   private stallWarning = false;
+  private isStalled = false;
   private onPlatformEdge = false;
 
   // Physical pendulum state for jumper swinging on the ~5m suspension lines
@@ -161,6 +162,7 @@ export class BaseJumpSimulation {
     this.rearRiserDeflection = 0;
     this.stallLevel = 0;
     this.stallWarning = false;
+    this.isStalled = false;
     this.onPlatformEdge = false;
     this.swingPitchRad = 0;
     this.swingPitchVel = 0;
@@ -276,25 +278,26 @@ export class BaseJumpSimulation {
   private stepFreefall(dt: number, input: ControlInput): void {
     this.freefallTime += dt;
 
-    // Body attitude control:
-    // First 2.0s: stable belly-fly arch (prevent tipping backward feet-down when pressing S).
-    // After 2.0s: pressing W pitches into tracking / head-low.
-    const canTrack = this.freefallTime >= 2.0;
-    const minPitch = canTrack ? -2.05 : -0.65;
-    const maxPitch = 0.25; // clean belly arch, never tipping feet-down
-    const naturalPitchTorque = canTrack ? -0.14 : -0.05;
-    this.pitchRad = clamp(
-      this.pitchRad + (naturalPitchTorque - input.moveY * (canTrack ? 1.85 : 0.85)) * dt,
-      minPitch,
-      maxPitch
-    );
-    this.rollRad = clamp(lerp(this.rollRad, -input.moveX * 0.72, dt * 5), -0.95, 0.95);
-    this.headingRad = wrapAngleRad(this.headingRad - input.moveX * 1.25 * dt);
-
-    // Relative airspeed
+    // Relative airspeed (needed first to compute aerodynamic control authority)
     const airVel = sub(this.velocity, this.lastWindSample.wind);
     const speed = length(airVel);
     const fwd = this.forwardXZ(this.headingRad);
+
+    // Aerodynamic control authority scales with airflow speed (~minimal in first 1.5-2s, stronger by 3s+)
+    const airAuthority = clamp((speed - 5.0) / 22.0, 0.08, 1.0);
+
+    // Body attitude control: minimal yaw/roll at low speed; can pitch head-down if holding W
+    const minPitch = -2.15; // full head-down possible
+    const maxPitch = 0.25; // clean belly arch, never tipping feet-down
+    const naturalPitchTorque = -0.08;
+    const pitchRate = 0.65 + airAuthority * 1.35;
+    this.pitchRad = clamp(
+      this.pitchRad + (naturalPitchTorque - input.moveY * pitchRate) * dt,
+      minPitch,
+      maxPitch
+    );
+    this.rollRad = clamp(lerp(this.rollRad, -input.moveX * 0.65 * airAuthority, dt * 4.5), -0.85, 0.85);
+    this.headingRad = wrapAngleRad(this.headingRad - input.moveX * 1.15 * airAuthority * dt);
 
     // Realistic freefall drag: belly-to-earth terminal velocity ~54 m/s (reached ~10-12s)
     // From 109m with no parachute, impact occurs in ~4.9-5.1s!
@@ -594,14 +597,15 @@ export class BaseJumpSimulation {
     const horizAir = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
     const totalAirspeed = length(airVel);
 
-    // Deep stall physics: only triggers if holding deep brakes for sustained time at very low airspeed
-    if (avgBrake > 0.82 && horizAir < 5.2) {
-      this.stallLevel = clamp(this.stallLevel + dt * 0.85, 0, 1);
+    // Deep stall physics: holding full symmetrical brakes for ~2.2-2.8s stalls the canopy!
+    if (symBrake > 0.78 && (horizAir < 6.5 || symBrake > 0.88)) {
+      this.stallLevel = clamp(this.stallLevel + dt * 0.44, 0, 1);
     } else {
       this.stallLevel = clamp(this.stallLevel - dt * 1.1, 0, 1);
     }
-    const isStalled = this.stallLevel > 0.62;
-    this.stallWarning = isStalled || (symBrake > 0.8 && horizAir < 5.4 && this.position.y > 3.0);
+    this.isStalled = this.stallLevel > 0.65;
+    const isStalled = this.isStalled;
+    this.stallWarning = isStalled || (this.stallLevel > 0.35 && this.position.y > 2.5);
 
     const fwd = this.forwardXZ(this.canopyHeadingRad);
     const right = this.rightXZ(this.canopyHeadingRad);
@@ -651,8 +655,8 @@ export class BaseJumpSimulation {
     const maxSteadyLift = JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.55);
     const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
 
-    // Forward trim & turn/front-riser acceleration
-    const trimDrive = (1 - symBrake * 0.72 + this.frontRiserDeflection * 0.85 + bankMag * 0.52) * (isStalled ? 0.1 : 1.0);
+    // Forward trim & turn/front-riser acceleration (drops to near zero in a stall)
+    const trimDrive = (1 - symBrake * 0.72 + this.frontRiserDeflection * 0.85 + bankMag * 0.52) * (isStalled ? 0.02 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 360);
 
     // Lateral keel damping (canopy tracks where it's pointed relative to air)
@@ -852,6 +856,7 @@ export class BaseJumpSimulation {
       canopyRollRad: this.canopyRollRad,
       offHeadingDeg: radToDeg(this.offHeadingRad),
       stallWarning: this.stallWarning,
+      isStalled: this.isStalled,
       freefallTime: this.freefallTime,
       canopyTime: this.canopyTime,
       leftToggleDeflection: this.leftToggleDeflection,

@@ -214,6 +214,11 @@ export class CanopyVisual {
       spanScale = choke;
       chordScale = 0.32 + 0.68 * snapshot.inflationProgress;
       heightScale = 1.25 - 0.25 * snapshot.inflationProgress;
+    } else if (snapshot.deployState === 'OPEN' && snapshot.isStalled) {
+      // Subtle wingtip tuck/fold during an actual deep stall (never on normal brakes)
+      spanScale = 0.88;
+      chordScale = 0.94;
+      heightScale = 0.92;
     } else if (snapshot.deployState === 'COLLAPSED') {
       const c = snapshot.collapseProgress;
       if (snapshot.position.y >= 0.8) {
@@ -340,8 +345,8 @@ export class CanopyVisual {
       rIdx++;
     };
 
-    const leftHand = lRearTop.clone().add(new THREE.Vector3(0, -snapshot.leftToggleDeflection * 0.38, 0.04));
-    const rightHand = rRearTop.clone().add(new THREE.Vector3(0, -snapshot.rightToggleDeflection * 0.38, 0.04));
+    const leftHand = lRearTop.clone().add(new THREE.Vector3(0, -0.05 - snapshot.leftToggleDeflection * 0.82, 0.04));
+    const rightHand = rRearTop.clone().add(new THREE.Vector3(0, -0.05 - snapshot.rightToggleDeflection * 0.82, 0.04));
 
     const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) => getCanopyAttach(idx, CHORD * 0.46));
     const leftTailCenter = new THREE.Vector3()

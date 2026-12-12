@@ -24,9 +24,14 @@ export class GameHud {
   private readonly hintEl: HTMLElement;
   private readonly setupPanel: HTMLElement;
   private readonly windPanel: HTMLElement;
+  private readonly setupToggleBtn: HTMLButtonElement;
+  private readonly locationBtn: HTMLButtonElement;
+  private readonly locationScreen: HTMLElement;
   private readonly postLandingEl: HTMLElement;
   private readonly postTitleEl: HTMLElement;
   private readonly postDescEl: HTMLElement;
+
+  private setupExpanded: boolean;
 
   private readonly touchLayer: HTMLElement;
   private readonly touchStickZone: HTMLElement;
@@ -48,35 +53,42 @@ export class GameHud {
     private readonly input: InputManager,
     private readonly callbacks: HudCallbacks
   ) {
+    this.setupExpanded = !this.input.isTouchDevice && window.innerWidth > 760;
+
     const hud = document.createElement('div');
     hud.className = 'hud-layer';
     hud.innerHTML = `
       <div class="hud-top">
-        <div style="display:flex;flex-direction:column;align-items:flex-start;gap:8px;">
+        <div style="display:flex;flex-direction:column;align-items:flex-start;gap:6px;">
           <div class="setup-panel" id="wind-panel">
             <div class="setup-group">
-              <label>Wind Speed <span id="wind-spd-lbl">${initialWind.baseSpeedMs.toFixed(1)} m/s</span></label>
+              <label>Wind <span id="wind-spd-lbl">${initialWind.baseSpeedMs.toFixed(1)} m/s</span></label>
               <input type="range" id="wind-spd" min="0" max="10" step="0.5" value="${initialWind.baseSpeedMs}" />
             </div>
             <div class="setup-group">
-              <label>Wind From <span id="wind-dir-lbl">${initialWind.directionDeg}°</span></label>
+              <label>From <span id="wind-dir-lbl">${initialWind.directionDeg}°</span></label>
               <input type="range" id="wind-dir" min="0" max="355" step="5" value="${initialWind.directionDeg}" />
             </div>
           </div>
 
           <div class="telemetry-card">
             <div class="phase-badge" id="hud-phase">PLATFORM</div>
-            <div class="telemetry-row"><span class="telemetry-label">Altitude</span><span class="telemetry-value" id="hud-alt">109.0 m</span></div>
-            <div class="telemetry-row"><span class="telemetry-label">Sink / Fall</span><span class="telemetry-value" id="hud-sink">0.0 m/s</span></div>
-            <div class="telemetry-row"><span class="telemetry-label">Airspeed</span><span class="telemetry-value" id="hud-air">0.0 m/s</span></div>
-            <div class="telemetry-row"><span class="telemetry-label">Ground Spd</span><span class="telemetry-value" id="hud-gnd">0.0 m/s</span></div>
+            <div class="telemetry-row"><span class="telemetry-label">Alt</span><span class="telemetry-value" id="hud-alt">109.0 m</span></div>
+            <div class="telemetry-row"><span class="telemetry-label">Sink</span><span class="telemetry-value" id="hud-sink">0.0 m/s</span></div>
+            <div class="telemetry-row"><span class="telemetry-label">Air</span><span class="telemetry-value" id="hud-air">0.0 m/s</span></div>
+            <div class="telemetry-row"><span class="telemetry-label">Gnd</span><span class="telemetry-value" id="hud-gnd">0.0 m/s</span></div>
             <div class="telemetry-row"><span class="telemetry-label">Wind</span><span class="telemetry-value" id="hud-wind">4.0 m/s</span></div>
           </div>
         </div>
 
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+          <div style="display:flex;gap:6px;">
+            <button class="compact-toggle-btn ${this.input.isTouchDevice ? '' : 'hidden'}" id="btn-landscape">⛶ Landscape</button>
+            <button class="compact-toggle-btn" id="btn-location">Spot</button>
+            <button class="compact-toggle-btn" id="btn-toggle-setup">${this.setupExpanded ? 'Hide Rig' : 'Rig & Wind'}</button>
+          </div>
           <div class="setup-panel" id="setup-panel">
-            <div class="setup-title">109m Antenna Rig</div>
+            <div class="setup-title">Antenna 109m • KZ</div>
             <div class="setup-group">
               <label>Deployment</label>
               <div class="btn-row" id="deploy-btns">
@@ -100,6 +112,32 @@ export class GameHud {
       </div>
     `;
     root.appendChild(hud);
+
+    // Location selector modal shown at game start
+    this.locationScreen = document.createElement('div');
+    this.locationScreen.className = 'location-screen';
+    this.locationScreen.innerHTML = `
+      <div class="location-card">
+        <h1>Select BASE Spot</h1>
+        <div class="location-list">
+          <button class="location-item active" id="loc-kz-antenna">
+            <div>
+              <div class="location-name">Antenna 109m — Kazakhstan</div>
+              <div class="location-sub">Almaty steppe • T-platform • No guy wires • Low BASE</div>
+            </div>
+            <span style="color:#f2c811;font-weight:700;font-size:12px;">PLAY</span>
+          </button>
+          <button class="location-item" disabled>
+            <div>
+              <div class="location-name">Spot #2 — Coming Soon</div>
+              <div class="location-sub">Next location in development</div>
+            </div>
+            <span style="font-size:11px;color:#888;">LOCKED</span>
+          </button>
+        </div>
+      </div>
+    `;
+    root.appendChild(this.locationScreen);
 
     // Post-landing modal
     this.postLandingEl = document.createElement('div');
@@ -137,6 +175,8 @@ export class GameHud {
     this.hintEl = hud.querySelector('#hud-hint')!;
     this.setupPanel = hud.querySelector('#setup-panel')!;
     this.windPanel = hud.querySelector('#wind-panel')!;
+    this.setupToggleBtn = hud.querySelector('#btn-toggle-setup')!;
+    this.locationBtn = hud.querySelector('#btn-location')!;
     this.postTitleEl = this.postLandingEl.querySelector('#post-title')!;
     this.postDescEl = this.postLandingEl.querySelector('#post-desc')!;
 
@@ -151,7 +191,41 @@ export class GameHud {
     this.bindSetupControls(hud, initialRig);
     this.bindTouchControls();
 
+    this.setupToggleBtn.addEventListener('click', () => {
+      this.setupExpanded = !this.setupExpanded;
+      this.setupToggleBtn.textContent = this.setupExpanded ? 'Hide Rig' : 'Rig & Wind';
+    });
+
+    this.locationBtn.addEventListener('click', () => {
+      this.locationScreen.classList.remove('hidden');
+    });
+
+    this.locationScreen.querySelector('#loc-kz-antenna')!.addEventListener('click', () => {
+      this.locationScreen.classList.add('hidden');
+      if (this.input.isTouchDevice) {
+        void this.tryLockLandscape();
+      }
+    });
+
+    hud.querySelector('#btn-landscape')?.addEventListener('click', () => {
+      void this.tryLockLandscape();
+    });
+
     this.postLandingEl.querySelector('#btn-jump-again')!.addEventListener('click', () => this.callbacks.onReset());
+  }
+
+  private async tryLockLandscape(): Promise<void> {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+      const orient = screen.orientation as unknown as { lock?: (mode: string) => Promise<void> };
+      if (orient?.lock) {
+        await orient.lock('landscape');
+      }
+    } catch {
+      // iOS Safari / desktop browsers ignore orientation lock; user can rotate manually
+    }
   }
 
   private bindSetupControls(hud: HTMLElement, initialRig: RigConfig): void {
@@ -311,8 +385,10 @@ export class GameHud {
       if (snapshot.onPlatformEdge) {
         this.badgeEl.classList.add('ok');
       }
-      this.setupPanel.classList.remove('hidden');
-      this.windPanel.classList.remove('hidden');
+      this.setupPanel.classList.toggle('hidden', !this.setupExpanded);
+      this.windPanel.classList.toggle('hidden', !this.setupExpanded);
+      this.setupToggleBtn.classList.remove('hidden');
+      this.locationBtn.classList.remove('hidden');
       this.postLandingEl.classList.add('hidden');
       this.postLandingShown = false;
       this.hintEl.textContent = snapshot.onPlatformEdge
@@ -322,6 +398,8 @@ export class GameHud {
     } else {
       this.setupPanel.classList.add('hidden');
       this.windPanel.classList.add('hidden');
+      this.setupToggleBtn.classList.add('hidden');
+      this.locationBtn.classList.add('hidden');
       if (snapshot.phase === 'FREEFALL') {
         if (snapshot.handOnPc) {
           this.badgeEl.textContent = rig.deploymentMethod === 'boc' ? 'HOLDING PC (RELEASE TO PITCH)' : 'HAND-HELD PC';

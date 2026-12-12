@@ -342,14 +342,14 @@ export class JumperVisual {
       this.leftLeg.rotation.set(0.2, 0, -0.08);
       this.rightLeg.rotation.set(0.2, 0, 0.08);
     } else if (snapshot.phase === 'CANOPY') {
-      // Arms raised forward-up (+2.45) to toggles; pulling down lowers upper arms along torso & bends elbows forward!
+      // Full toggle range: straight UP (pull=0) -> elbows bend past shoulders (pull=0.5) -> straight DOWN at hips (pull=1)
       const leftPull = snapshot.leftToggleDeflection;
       const rightPull = snapshot.rightToggleDeflection;
-      this.leftArm.rotation.set(2.45 - leftPull * 1.85, 0, -0.18);
-      this.leftElbow.rotation.set(0.15 + leftPull * 1.45, 0, 0);
+      this.leftArm.rotation.set(2.85 - leftPull * 2.78, 0, -0.16 + leftPull * 0.06);
+      this.leftElbow.rotation.set(0.06 + Math.sin(leftPull * Math.PI) * 0.85, 0, 0);
 
-      this.rightArm.rotation.set(2.45 - rightPull * 1.85, 0, 0.18);
-      this.rightElbow.rotation.set(0.15 + rightPull * 1.45, 0, 0);
+      this.rightArm.rotation.set(2.85 - rightPull * 2.78, 0, 0.16 - rightPull * 0.06);
+      this.rightElbow.rotation.set(0.06 + Math.sin(rightPull * Math.PI) * 0.85, 0, 0);
 
       this.leftLeg.rotation.set(0.25, 0, -0.08);
       this.rightLeg.rotation.set(0.25, 0, 0.08);
