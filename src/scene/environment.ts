@@ -45,13 +45,16 @@ function createSteppeGroundTexture(): THREE.CanvasTexture {
   // Center (512, 512) = Antenna at (0, 0). Scale: 1024px = 1200m => 1m ≈ 0.853px
   const mToPx = (m: number) => 512 + m * (1024 / 1200);
 
-  // 1. Main curving dirt road just South (+Z) of the antenna (deeper bend around tower base)
-  ctx.strokeStyle = 'rgba(196, 174, 142, 0.72)';
+  // 1. Main dirt road with distinct ~115-deg bend at SE corner of antenna (22, 22), heading SSW
+  ctx.strokeStyle = 'rgba(196, 174, 142, 0.75)';
   ctx.lineWidth = 4.5;
   ctx.beginPath();
-  ctx.moveTo(mToPx(350), mToPx(-5));
-  ctx.bezierCurveTo(mToPx(120), mToPx(10), mToPx(55), mToPx(12), mToPx(24), mToPx(26));
-  ctx.bezierCurveTo(mToPx(-2), mToPx(42), mToPx(-30), mToPx(44), mToPx(-250), mToPx(140));
+  ctx.moveTo(mToPx(350), mToPx(12));
+  ctx.lineTo(mToPx(38), mToPx(20));
+  // Distinct ~115-degree corner bend right at SE side of antenna
+  ctx.quadraticCurveTo(mToPx(22), mToPx(22), mToPx(8), mToPx(36));
+  ctx.lineTo(mToPx(-45), mToPx(72));
+  ctx.quadraticCurveTo(mToPx(-110), mToPx(112), mToPx(-260), mToPx(185));
   ctx.stroke();
 
   // 2. Eastern power-line (ЛЭП) dirt corridor running NNE <-> SSW (~135m East of antenna)
@@ -490,10 +493,10 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   windsockGround.position.set(6, 0, 42);
   scene.add(windsockGround);
 
-  // Black Nissan Tiida parked along the curving dirt road South-Southwest of the antenna
+  // Black Nissan Tiida parked back on the outer/LZ side of the road (away from antenna)
   const car = createBlackNissanTiida();
-  car.position.set(-12, 0, 32);
-  car.rotation.y = 0.85;
+  car.position.set(-16, 0, 52);
+  car.rotation.y = 0.65;
   scene.add(car);
 
   // High-Voltage Power Lines (ЛЭП) along the Eastern NNE-SSW corridor (~135m East of antenna)
