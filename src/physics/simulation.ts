@@ -669,11 +669,11 @@ export class BaseJumpSimulation {
         }
       }
     } else if (this.deployState === 'INFLATING') {
-      // Slider-off snaps open (~0.6-0.9s); slider-up depends strongly on airspeed:
-      // ~2.4-2.5s on good freefall speed, sticks longer (~4.5s) on static-line / low speed!
+      // Slider-off snaps open (~0.6-0.9s); slider-up depends on airspeed:
+      // ~1.5-2.0s on good freefall speed, ~2.0-2.5s on static-line / low speed
       const inflateDuration = isSliderOff
         ? 0.72 / clamp(speedFactor, 0.7, 1.45)
-        : 2.55 / clamp(speedFactor, 0.52, 1.30);
+        : 1.55 / clamp(speedFactor, 0.65, 1.05);
       const t = clamp(this.deployTimer / inflateDuration, 0, 1);
       const popCurve = isSliderOff ? 1 - Math.pow(1 - t, 2.6) : Math.pow(t, 1.45);
       this.inflationProgress = popCurve;
