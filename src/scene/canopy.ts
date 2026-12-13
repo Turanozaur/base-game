@@ -289,10 +289,12 @@ export class CanopyVisual {
       chordScale = 0.32 + 0.68 * snapshot.inflationProgress;
       heightScale = 1.25 - 0.25 * snapshot.inflationProgress;
     } else if (snapshot.deployState === 'OPEN' && snapshot.isStalled) {
-      // Subtle wingtip tuck/fold during an actual deep stall (never on normal brakes)
-      spanScale = 0.88;
-      chordScale = 0.94;
-      heightScale = 0.92;
+      // Whole-canopy shudder + wingtip breathing/tuck during an actual deep stall
+      spanScale = 0.88 + Math.sin(timeSec * 15) * 0.025;
+      chordScale = 0.94 + Math.cos(timeSec * 17) * 0.02;
+      heightScale = 0.92 + Math.sin(timeSec * 21) * 0.03;
+      this.canopyGroup.rotation.x += Math.sin(timeSec * 19) * 0.035;
+      this.canopyGroup.rotation.z += Math.cos(timeSec * 23) * 0.045;
     } else if (snapshot.deployState === 'COLLAPSED') {
       const c = snapshot.collapseProgress;
       const hungOnObstacle = snapshot.crashReason === 'TOWER' || snapshot.crashReason === 'POWERLINE';
@@ -336,6 +338,8 @@ export class CanopyVisual {
         const startT = dist * 0.16;
         const cellT = clamp((snapshot.inflationProgress - startT) / (1 - startT * 0.75), 0.1, 1);
         cell.scale.set(1, 0.35 + cellT * 0.65, 0.45 + cellT * 0.55);
+      } else if (snapshot.deployState === 'OPEN' && snapshot.isStalled) {
+        cell.scale.set(1, 0.96 + Math.sin(timeSec * 18 + i * 1.7) * 0.06, 1);
       } else {
         cell.scale.set(1, 1, 1);
       }
