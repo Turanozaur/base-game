@@ -105,6 +105,14 @@ export class BaseJumpSimulation {
   private fixedAccumulator = 0;
   private pendingJustPressed = false;
   private pendingJustReleased = false;
+  private prevPos: Vec3 = vec3(0, ANTENNA_HEIGHT_M, 0);
+  private prevCanopyPos: Vec3 = vec3(0, ANTENNA_HEIGHT_M, 0);
+  private prevHeadingRad = 0;
+  private prevPitchRad = 0;
+  private prevRollRad = 0;
+  private prevCanopyHeadingRad = 0;
+  private prevCanopyPitchRad = 0;
+  private prevCanopyRollRad = 0;
 
   private lastWindSample = {
     wind: vec3(0, 0, 0),
@@ -210,6 +218,14 @@ export class BaseJumpSimulation {
     this.fixedAccumulator = 0;
     this.pendingJustPressed = false;
     this.pendingJustReleased = false;
+    this.prevPos = { ...this.position };
+    this.prevCanopyPos = { ...this.canopyPosition };
+    this.prevHeadingRad = this.headingRad;
+    this.prevPitchRad = this.pitchRad;
+    this.prevRollRad = this.rollRad;
+    this.prevCanopyHeadingRad = this.canopyHeadingRad;
+    this.prevCanopyPitchRad = this.canopyPitchRad;
+    this.prevCanopyRollRad = this.canopyRollRad;
   }
 
   public step(dt: number, input: ControlInput): void {
@@ -221,6 +237,15 @@ export class BaseJumpSimulation {
     const maxSubSteps = 8;
     let steps = 0;
     while (this.fixedAccumulator >= BaseJumpSimulation.FIXED_DT && steps < maxSubSteps) {
+      this.prevPos = { ...this.position };
+      this.prevCanopyPos = { ...this.canopyPosition };
+      this.prevHeadingRad = this.headingRad;
+      this.prevPitchRad = this.pitchRad;
+      this.prevRollRad = this.rollRad;
+      this.prevCanopyHeadingRad = this.canopyHeadingRad;
+      this.prevCanopyPitchRad = this.canopyPitchRad;
+      this.prevCanopyRollRad = this.canopyRollRad;
+
       const subInput: ControlInput = {
         ...input,
         actionJustPressed: this.pendingJustPressed,
@@ -1183,21 +1208,31 @@ export class BaseJumpSimulation {
         ? clamp(1 - this.staticLineRiggingTimer / BaseJumpSimulation.STATIC_LINE_RIG_DURATION, 0, 1)
         : 0;
 
+    const alpha = clamp(this.fixedAccumulator / BaseJumpSimulation.FIXED_DT, 0, 1);
+    const renderPos = lerpVec3(this.prevPos, this.position, alpha);
+    const renderCanopyPos = lerpVec3(this.prevCanopyPos, this.canopyPosition, alpha);
+    const renderHeading = lerpAngleRad(this.prevHeadingRad, this.headingRad, alpha);
+    const renderPitch = lerp(this.prevPitchRad, this.pitchRad, alpha);
+    const renderRoll = lerp(this.prevRollRad, this.rollRad, alpha);
+    const renderCanopyHeading = lerpAngleRad(this.prevCanopyHeadingRad, this.canopyHeadingRad, alpha);
+    const renderCanopyPitch = lerp(this.prevCanopyPitchRad, this.canopyPitchRad, alpha);
+    const renderCanopyRoll = lerp(this.prevCanopyRollRad, this.canopyRollRad, alpha);
+
     return {
       phase: this.phase,
       deployState: this.deployState,
       landingOutcome: this.landingOutcome,
       crashReason: this.crashReason,
-      position: { ...this.position },
+      position: renderPos,
       velocity: { ...this.velocity },
       airVelocity: airVel,
       windAtJumper: { ...this.lastWindSample.wind },
       inWindShadow: this.lastWindSample.inShadow,
       turbulenceLevel: this.lastWindSample.turbulence,
-      headingRad: this.headingRad,
-      pitchRad: this.pitchRad,
-      rollRad: this.rollRad,
-      altitudeAGL: Math.max(0, this.position.y),
+      headingRad: renderHeading,
+      pitchRad: renderPitch,
+      rollRad: renderRoll,
+      altitudeAGL: Math.max(0, renderPos.y),
       sinkRateMs: -this.velocity.y,
       horizontalAirspeedMs: horizAir,
       groundSpeedMs: groundSpeed,
@@ -1210,10 +1245,10 @@ export class BaseJumpSimulation {
       pcPosition: { ...this.pcPosition },
       pcDeployed: this.pcDeployed,
       handOnPc: this.handOnPc,
-      canopyPosition: { ...this.canopyPosition },
-      canopyHeadingRad: this.canopyHeadingRad,
-      canopyPitchRad: this.canopyPitchRad,
-      canopyRollRad: this.canopyRollRad,
+      canopyPosition: renderCanopyPos,
+      canopyHeadingRad: renderCanopyHeading,
+      canopyPitchRad: renderCanopyPitch,
+      canopyRollRad: renderCanopyRoll,
       offHeadingDeg: radToDeg(this.offHeadingRad),
       stallWarning: this.stallWarning,
       isStalled: this.isStalled,

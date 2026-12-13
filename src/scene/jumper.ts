@@ -377,8 +377,8 @@ export class JumperVisual {
       }
     } else if (snapshot.phase === 'FREEFALL') {
       const exitKick = snapshot.freefallTime < 0.35 ? Math.sin(snapshot.freefallTime * 18) * 0.35 : 0;
-      const buffetA = Math.sin(timeSec * 19.0) * 0.07;
-      const buffetB = Math.cos(timeSec * 23.0) * 0.07;
+      const buffetA = Math.sin(timeSec * 14.0) * 0.03;
+      const buffetB = Math.cos(timeSec * 17.0) * 0.03;
 
       // Smoothly transition into horizontal belly-fly arch pose in freefall
       const bellyTilt = Math.min(1, snapshot.freefallTime / 0.55);
