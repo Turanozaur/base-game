@@ -96,6 +96,8 @@ export class BaseJumpSimulation {
   private swingRollRad = 0;
   private swingRollVel = 0;
   private prevHorizAir = 0;
+  private prevSymBrake = 0;
+  private brakeSurgeLevel = 0;
 
   private lastWindSample = {
     wind: vec3(0, 0, 0),
@@ -189,6 +191,8 @@ export class BaseJumpSimulation {
     this.swingRollRad = 0;
     this.swingRollVel = 0;
     this.prevHorizAir = 0;
+    this.prevSymBrake = 0;
+    this.brakeSurgeLevel = 0;
   }
 
   public step(dt: number, input: ControlInput): void {
@@ -719,10 +723,23 @@ export class BaseJumpSimulation {
     // Flat braked turns stay below 0.16 rad bank and avoid spiral dive altitude loss
     const turnDive = Math.max(0, bankMag - 0.16);
 
+    // Brake-release surge ("клевок"): releasing deep brakes/stall pitches canopy forward ahead of jumper,
+    // drops lift & altitude briefly while accelerating back to trim, and delays re-flare authority.
+    const brakeDrop = Math.max(0, (this.prevSymBrake - symBrake) / dt);
+    this.prevSymBrake = symBrake;
+    if (brakeDrop > 0.25 && (symBrake < 0.75) && (this.stallLevel > 0.08 || horizAir < 6.4)) {
+      const surgeBoost = clamp(brakeDrop * 0.38 * (0.45 + this.stallLevel * 0.7), 0, 1.0);
+      this.brakeSurgeLevel = Math.max(this.brakeSurgeLevel, surgeBoost);
+    }
+    const surgeDecay = horizAir > 7.4 ? 1.15 : 0.68;
+    this.brakeSurgeLevel = clamp(this.brakeSurgeLevel - dt * surgeDecay, 0, 1);
+    const surge = this.brakeSurgeLevel;
+    const flareAuth = 1 - surge * 0.78;
+
     // Swoop / plane-out energy: after a front-riser dive (2-3s+), releasing risers with excess airspeed (>8.2 m/s)
     // pitches the canopy level and converts speed into flat ground-skimming lift ("подушка").
     const excessSpeed =
-      !isStalled && turnDive < 0.15 && this.frontRiserDeflection < 0.25
+      !isStalled && surge < 0.15 && turnDive < 0.15 && this.frontRiserDeflection < 0.25
         ? clamp((horizAir - 8.2) / 5.5, 0, 1.2)
         : 0;
 
@@ -730,13 +747,13 @@ export class BaseJumpSimulation {
     // In a 10 m/s headwind, full flight stops and drifts backward unless diving on front risers.
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
     const effectiveAoA = clamp(
-      glideAngleRad + symBrake * 0.36 + excessSpeed * 0.38 - this.frontRiserDeflection * 0.46 - turnDive * 0.48,
+      glideAngleRad + symBrake * 0.36 * flareAuth + excessSpeed * 0.38 - this.frontRiserDeflection * 0.46 - turnDive * 0.48 - surge * 0.34,
       -0.45,
       0.98
     );
 
     const canopyArea = 24.7;
-    let cl = clamp(0.18 + effectiveAoA * 1.08, 0.04, 1.35);
+    let cl = clamp(0.18 + effectiveAoA * 1.08, 0.04, 1.35) * (1 - surge * 0.45);
     let cd = 0.341 + avgBrake * 0.48 * (1 - turnDive * 0.55) - this.frontRiserDeflection * 0.08 + turnDive * 0.06;
     if (excessSpeed > 0) {
       cd *= 1 - excessSpeed * 0.32 * (1 - symBrake * 0.7);
@@ -774,11 +791,15 @@ export class BaseJumpSimulation {
     const sinkArrest = clamp((-airVel.y - 0.35) / 2.0, 0, 1);
     const swoopLiftBoost = excessSpeed * (0.42 + sinkArrest * 0.46);
     const maxSteadyLift =
-      JUMPER_MASS_KG * GRAVITY * (1.0 + symBrake * 0.72 + swoopLiftBoost) * (1.0 - turnDive * 0.36);
+      JUMPER_MASS_KG *
+      GRAVITY *
+      (1.0 + symBrake * 0.72 * flareAuth + swoopLiftBoost) *
+      (1.0 - turnDive * 0.36) *
+      (1.0 - surge * 0.34);
     const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
 
-    // Front-riser dive thrust, spiral dive speed buildup & brake speed trim (drops to near zero in a stall)
-    const trimDrive = (this.frontRiserDeflection * 1.15 - symBrake * 0.18 + turnDive * 0.95) * (isStalled ? 0.02 : 1.0);
+    // Front-riser dive thrust, spiral dive speed buildup, brake-release surge & brake speed trim
+    const trimDrive = (this.frontRiserDeflection * 1.15 - symBrake * 0.18 + turnDive * 0.95 + surge * 0.55) * (isStalled ? 0.02 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 340);
 
     // Lateral keel damping (canopy tracks where it's pointed relative to air)
@@ -810,14 +831,14 @@ export class BaseJumpSimulation {
     // Gravity restores pendulum toward vertical; braking/dive recovery & steep turns drive lively swing & backswing!
     const bankDrop = (this.prevBankMag - bankMag) / dt;
     this.prevBankMag = bankMag;
-    const pitchDrive = horizAccel * 0.2 - (symBrake * 0.35 - this.frontRiserDeflection * 0.45) - Math.max(0, bankDrop) * 0.35;
+    const pitchDrive = horizAccel * 0.2 - (symBrake * 0.35 - this.frontRiserDeflection * 0.45) - Math.max(0, bankDrop) * 0.35 - surge * 1.35;
     const turnCentrifugal = this.canopyTurnRate * 1.15;
     this.stepLinePendulum(dt, pitchDrive, turnCentrifugal, gustTorque);
 
     // Canopy and jumper share the exact same pendulum line frame so ALL lines stay straight & equal length!
     const targetPitch = isStalled
       ? 0.32
-      : -this.frontRiserDeflection * 0.36 - turnDive * 0.38;
+      : -this.frontRiserDeflection * 0.36 - turnDive * 0.38 - surge * 0.48;
     const totalPitch = clamp(targetPitch * 0.4 + this.swingPitchRad, -0.65, 0.65);
     const totalRoll = clamp(this.canopyRollRad + this.swingRollRad * 0.85, -1.02, 1.02);
     this.canopyPitchRad = lerp(this.canopyPitchRad, totalPitch, dt * 6);
