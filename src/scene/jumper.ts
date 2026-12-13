@@ -322,7 +322,8 @@ export class JumperVisual {
     this.root.position.set(snapshot.position.x, snapshot.position.y, snapshot.position.z);
     this.root.rotation.set(0, snapshot.headingRad, 0);
 
-    // Body pitch/roll
+    // Body pitch/roll (use 'XYZ' normally, overridden to 'ZXY' in FREEFALL so roll banks around the horizontal spine)
+    this.bodyPivot.rotation.order = snapshot.phase === 'FREEFALL' ? 'ZXY' : 'XYZ';
     this.bodyPivot.rotation.set(snapshot.pitchRad, 0, snapshot.rollRad);
     this.bodyPivot.position.set(0, 0, 0);
 

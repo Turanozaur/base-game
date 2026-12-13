@@ -411,12 +411,8 @@ export class BaseJumpSimulation {
     const trackAoA = clamp(airDiveAngle - (-this.pitchRad * 0.58), -0.45, 1.35);
     const trackStall =
       trackAmount > 0.35
-        ? clamp((Math.abs(this.rollRad) - 0.62) / 0.35 + Math.max(0, -this.pitchRad - 1.45) * 0.9, 0, 1)
+        ? clamp((Math.abs(this.rollRad) - 0.68) / 0.35 + Math.max(0, -this.pitchRad - 1.5) * 0.9, 0, 1)
         : 0;
-    if (trackStall > 0.15 && speed > 10) {
-      // Unstable excessive AoA / bank induces tumble wobble
-      this.rollRad = clamp(this.rollRad + Math.sin(this.simTime * 11.3) * trackStall * 0.8 * dt, -0.95, 0.95);
-    }
 
     const area = lerp(0.66, 0.36, headDownFactor);
     const cd = (0.78 - trackAmount * 0.28 + trackStall * 0.16) * (1 - headDownFactor * 0.28);
