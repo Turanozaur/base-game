@@ -42,10 +42,10 @@ export class JumperVisual {
     const blackHelmetMat = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.74, metalness: 0.04 });
     const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1916, roughness: 0.94 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a886, roughness: 0.7 });
-    // Light olive / marsh-green outdoor sneakers
-    const sneakerMat = new THREE.MeshStandardMaterial({ color: 0x7c865d, roughness: 0.78 });
-    const sneakerTrimMat = new THREE.MeshStandardMaterial({ color: 0x596242, roughness: 0.82 });
-    const soleMat = new THREE.MeshStandardMaterial({ color: 0xd9d6ca, roughness: 0.68 });
+    // Sandy / light-brown outdoor sneakers
+    const sneakerMat = new THREE.MeshStandardMaterial({ color: 0xc2a87e, roughness: 0.78 });
+    const sneakerTrimMat = new THREE.MeshStandardMaterial({ color: 0x9b8059, roughness: 0.82 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: 0xe3decb, roughness: 0.68 });
     const rigBlackMat = new THREE.MeshStandardMaterial({ map: rigTex, roughness: 0.72 });
     const padBlackMat = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.7 });
     const yellowStripeMat = new THREE.MeshStandardMaterial({ color: 0xf2c811, roughness: 0.5 });
