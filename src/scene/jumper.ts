@@ -236,10 +236,11 @@ export class JumperVisual {
     this.handPcMesh.visible = false;
     this.rightElbow.add(this.handPcMesh);
 
-    // BASE Stashbag worn on the back after packing canopy (black with vertical yellow stripe, larger than rig)
+    // BASE Stashbag worn on the back after packing canopy (solid matte dark charcoal, slightly distinct from jacket)
+    const stashBagMat = new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.8 });
     this.stashBagMesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.42, 0.62, 0.24),
-      rigBlackMat
+      stashBagMat
     );
     this.stashBagMesh.position.set(0, 1.15, 0.21);
     this.stashBagMesh.castShadow = true;
