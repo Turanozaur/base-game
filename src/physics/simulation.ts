@@ -981,7 +981,7 @@ export class BaseJumpSimulation {
         this.swingPitchRad * 0.42 +
         symBrake * 0.36 * flareAuth +
         this.rearRiserDeflection * 0.22 +
-        excessSpeed * 0.38 -
+        excessSpeed * 0.22 -
         this.frontRiserDeflection * 0.46 -
         turnDive * 0.48 -
         surge * 0.34,
@@ -1040,7 +1040,7 @@ export class BaseJumpSimulation {
     const ramAirRecovery = !isStalled && symBrake < 0.25 && fwdAir < 3.0 ? (3.0 - fwdAir) * 0.45 : 0;
     const brakeBackDrive = symBrake > 0.35 ? -symBrake * 0.55 : -symBrake * 0.18;
     const trimDrive =
-      (this.frontRiserDeflection * 1.15 + brakeBackDrive + turnDive * 0.95 + surge * 0.55 + ramAirRecovery) *
+      (this.frontRiserDeflection * 1.15 + brakeBackDrive + turnDive * 1.15 + surge * 0.55 + ramAirRecovery) *
       (isStalled ? 0.02 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 340);
 
@@ -1059,9 +1059,10 @@ export class BaseJumpSimulation {
 
     this.velocity = add(this.velocity, scale(accel, dt));
 
-    // Prevent extreme sky-rocketing while allowing a realistic flare pop-up if flared high
-    if (this.velocity.y > 1.8) {
-      this.velocity.y = lerp(this.velocity.y, 1.2, dt * 5);
+    // Prevent sky-rocketing: swoop skims flat along ground; only full flare after fast dive pops up <= ~0.7m
+    const maxClimbVel = symBrake > 0.72 && horizAir > 10.2 ? 0.52 : 0.08;
+    if (this.velocity.y > maxClimbVel) {
+      this.velocity.y = lerp(this.velocity.y, maxClimbVel - 0.15, dt * 8);
     }
 
     const maxV = 32;
