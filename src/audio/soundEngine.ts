@@ -196,16 +196,23 @@ export class SoundEngine {
     buffetSrc.start();
   }
 
-  private playOneShotBurst(freqHz: number, q: number, durationSec: number, gainPeak: number, isThump = false): void {
+  private playOneShotBurst(
+    freqHz: number,
+    q: number,
+    durationSec: number,
+    gainPeak: number,
+    isThump = false,
+    useMuffled = false
+  ): void {
     if (this.muted || !this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
 
     if (isThump) {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = useMuffled ? 'sine' : 'triangle';
       osc.frequency.setValueAtTime(freqHz, now);
-      osc.frequency.exponentialRampToValueAtTime(28, now + durationSec);
+      osc.frequency.exponentialRampToValueAtTime(22, now + durationSec);
       g.gain.setValueAtTime(gainPeak, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
       osc.connect(g);
@@ -216,9 +223,9 @@ export class SoundEngine {
     }
 
     const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
+    src.buffer = useMuffled && this.brownBuffer ? this.brownBuffer : this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
+    filter.type = useMuffled ? 'lowpass' : 'bandpass';
     filter.frequency.setValueAtTime(freqHz, now);
     filter.Q.value = q;
 
@@ -320,9 +327,9 @@ export class SoundEngine {
           this.playOneShotBurst(520, 0.9, 0.16, 0.12);
           this.playOneShotBurst(90, 1.0, 0.14, 0.14, true);
         } else {
-          // PLF heavier thud + roll
-          this.playOneShotBurst(95, 1.0, 0.22, 0.28, true);
-          this.playOneShotBurst(360, 0.8, 0.24, 0.18);
+          // PLF heavier muffled thud + low dirt roll
+          this.playOneShotBurst(72, 1.0, 0.24, 0.30, true, true);
+          this.playOneShotBurst(165, 0.65, 0.26, 0.16, false, true);
         }
       } else if (snapshot.phase === 'CRASHED') {
         if (snapshot.crashReason === 'POWERLINE') {
@@ -330,13 +337,12 @@ export class SoundEngine {
           this.playOneShotBurst(1800, 4.0, 0.45, 0.35);
         } else {
           const impactIntensity = clamp(length(snapshot.velocity) / 42, 0.35, 1.0);
-          this.playOneShotBurst(95, 1.0, 0.48, 0.55 * impactIntensity, true);
-          this.playOneShotBurst(420, 0.7, 0.32, 0.42 * impactIntensity);
-          this.playOneShotBurst(1600, 1.2, 0.2, 0.24 * impactIntensity);
+          this.playOneShotBurst(68, 1.0, 0.45, 0.58 * impactIntensity, true, true);
+          this.playOneShotBurst(155, 0.65, 0.32, 0.38 * impactIntensity, false, true);
           if (impactIntensity > 0.45 && this.ctx) {
             setTimeout(() => {
-              this.playOneShotBurst(65, 1.0, 0.28, 0.28 * impactIntensity, true);
-              this.playOneShotBurst(300, 0.8, 0.22, 0.18 * impactIntensity);
+              this.playOneShotBurst(54, 1.0, 0.28, 0.30 * impactIntensity, true, true);
+              this.playOneShotBurst(130, 0.65, 0.24, 0.18 * impactIntensity, false, true);
             }, 170);
           }
         }
