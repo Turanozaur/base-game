@@ -1027,7 +1027,7 @@ export class BaseJumpSimulation {
     const dCanopyRoll = (this.canopyRollRad - this.prevCanopyRoll) / dt;
     this.prevCanopyRoll = this.canopyRollRad;
     const pitchDrive = horizAccel * 0.26 - (symBrake * 0.35 - this.frontRiserDeflection * 0.45) - Math.max(0, bankDrop) * 0.42 - surge * 1.35;
-    const turnCentrifugal = this.canopyTurnRate * 1.05 - dCanopyRoll * 0.72;
+    const turnCentrifugal = this.canopyTurnRate * 1.05 - dCanopyRoll * 1.35;
     this.stepLinePendulum(dt, pitchDrive, turnCentrifugal, gustTorque);
 
     // Canopy and jumper share the exact same pendulum line frame so ALL lines stay straight & equal length!
