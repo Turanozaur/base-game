@@ -104,8 +104,20 @@ export class InputManager {
     const justReleased = !held && this.prevActionHeld;
     this.prevActionHeld = held;
 
-    const moveX = clamp(kRight - kLeft + this.stickX, -1, 1);
-    const moveY = clamp(kFwd - kBack + this.stickY, -1, 1);
+    const isWalking = phase === 'PLATFORM' || phase === 'LANDED';
+    const stickMag = Math.hypot(this.stickX, this.stickY);
+    let sx = this.stickX;
+    let sy = this.stickY;
+    if (isWalking && stickMag > 0.001) {
+      // Slightly gentler, progressive mobile stick curve when walking on platform/ground
+      const shapedMag = Math.pow(Math.min(1, stickMag), 1.35) * 0.82;
+      const ratio = shapedMag / stickMag;
+      sx *= ratio;
+      sy *= ratio;
+    }
+
+    const moveX = clamp(kRight - kLeft + sx, -1, 1);
+    const moveY = clamp(kFwd - kBack + sy, -1, 1);
 
     let leftControl = this.leftSlider;
     let rightControl = this.rightSlider;
