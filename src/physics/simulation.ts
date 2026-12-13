@@ -1031,10 +1031,15 @@ export class BaseJumpSimulation {
       z: perpUp.z * Math.cos(this.canopyRollRad) - right.z * Math.sin(this.canopyRollRad),
     });
 
-    // Early pressurization settling + low-airspeed sink penalty when braking/pivoting in place
+    // Early pressurization settling + low-airspeed sink penalty + realistic swoop lift ceiling
     const pressurizeFactor = clamp(0.78 + (this.canopyTime / 1.1) * 0.22, 0.78, 1.0);
     const lowAirLiftFactor = symBrake > 0.30 ? clamp(0.70 + horizAir / 14.0, 0.70, 1.0) : 1.0;
-    const liftMag = q * cl * pressurizeFactor * lowAirLiftFactor * (1.0 - turnDive * 0.28) * (1.0 - surge * 0.22);
+    const rawLiftMag = q * cl * pressurizeFactor * lowAirLiftFactor * (1.0 - turnDive * 0.28) * (1.0 - surge * 0.22);
+    const maxSwoopMult =
+      symBrake >= 0.55
+        ? this.velocity.y > 0.35 ? 0.85 : 1.42
+        : this.velocity.y > -0.6 ? 0.98 : 1.32;
+    const liftMag = Math.min(rawLiftMag, JUMPER_MASS_KG * GRAVITY * maxSwoopMult);
 
     // Front-riser dive thrust, spiral dive speed buildup, brake-release surge, and ram-air recovery (only when brakes released)
     const ramAirRecovery = !isStalled && symBrake < 0.25 && fwdAir < 3.0 ? (3.0 - fwdAir) * 0.45 : 0;
@@ -1059,10 +1064,11 @@ export class BaseJumpSimulation {
 
     this.velocity = add(this.velocity, scale(accel, dt));
 
-    // Prevent sky-rocketing: swoop skims flat along ground; only full flare after fast dive pops up <= ~0.7m
-    const maxClimbVel = symBrake > 0.72 && horizAir > 10.2 ? 0.52 : 0.08;
+    // Hard ceiling against sky-rocketing: releasing front risers never climbs (>0);
+    // full flare after fast dive allows at most a brief <=0.55 m/s pop-up (~0.5-0.7m total)
+    const maxClimbVel = symBrake > 0.70 && horizAir > 10.0 ? 0.55 : 0.0;
     if (this.velocity.y > maxClimbVel) {
-      this.velocity.y = lerp(this.velocity.y, maxClimbVel - 0.15, dt * 8);
+      this.velocity.y = maxClimbVel;
     }
 
     const maxV = 32;
