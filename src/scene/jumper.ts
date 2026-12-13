@@ -450,26 +450,36 @@ export class JumperVisual {
         this.rightElbow.rotation.set(0.85 * (1 - trackSweep * 0.7), 0, 0);
       }
     } else if (snapshot.phase === 'DEPLOYING') {
-      if (snapshot.deployState === 'PC_PITCH' || snapshot.deployState === 'BRIDLE_STRETCH') {
-        // Maintain smooth belly-fly pitch while throwing PC & stretching bridle (no snap!)
+      if (snapshot.deployState !== 'INFLATING') {
+        // Maintain neutral belly-fly arch ("коробка") from PC throw through line stretch!
         this.bodyPivot.rotation.x = snapshot.pitchRad * 0.6 - 0.75;
-      }
-      if (snapshot.deployState === 'PC_PITCH') {
-        // Crisp throw motion out to the right and slightly forward (~115 deg from rear body axis)
-        this.rightArm.rotation.set(0.58, 0.22, 1.48);
-        this.rightElbow.rotation.set(0.2, 0, 0);
-        this.leftArm.rotation.set(0.6, 0.2, -0.85);
-        this.leftElbow.rotation.set(0.6, 0, 0);
+        this.leftLeg.rotation.set(-0.42, 0, -0.24);
+        this.rightLeg.rotation.set(-0.42, 0, 0.24);
+        this.leftKnee.rotation.set(-0.5, 0, 0);
+        this.rightKnee.rotation.set(-0.5, 0, 0);
+        this.leftArm.rotation.set(1.65, 0, -0.95);
+        this.leftElbow.rotation.set(0.85, 0, 0);
+
+        if (snapshot.deployState === 'PC_PITCH') {
+          // Crisp throw motion out to the right and slightly forward (~115 deg from rear body axis)
+          this.rightArm.rotation.set(0.58, 0.22, 1.48);
+          this.rightElbow.rotation.set(0.2, 0, 0);
+        } else {
+          // Neutral belly-fly arms spread out to sides during BRIDLE_STRETCH & LINE_STRETCH
+          this.rightArm.rotation.set(1.65, 0, 0.95);
+          this.rightElbow.rotation.set(0.85, 0, 0);
+        }
       } else {
+        // INFLATING: canopy pulls jumper upright, hands reach up to risers
         this.leftArm.rotation.set(2.45, 0, -0.15);
         this.rightArm.rotation.set(2.45, 0, 0.15);
         this.leftElbow.rotation.set(0.2, 0, 0);
         this.rightElbow.rotation.set(0.2, 0, 0);
+        this.leftLeg.rotation.set(0.2, 0, -0.08);
+        this.rightLeg.rotation.set(0.2, 0, 0.08);
+        this.leftKnee.rotation.set(-0.22, 0, 0);
+        this.rightKnee.rotation.set(-0.22, 0, 0);
       }
-      this.leftLeg.rotation.set(0.2, 0, -0.08);
-      this.rightLeg.rotation.set(0.2, 0, 0.08);
-      this.leftKnee.rotation.set(-0.22, 0, 0);
-      this.rightKnee.rotation.set(-0.22, 0, 0);
     } else if (snapshot.phase === 'CANOPY') {
       // Full toggle range: straight UP (pull=0) -> elbows bend past shoulders (pull=0.5) -> straight DOWN at hips (pull=1)
       // Plus subtle pull toward shoulders when pulling front risers!

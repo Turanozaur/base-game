@@ -696,10 +696,10 @@ export class BaseJumpSimulation {
           z: -infDir.z * infDir.y,
         });
         const liftInf = scale(perpInfUp, qInf * clT);
-        const driveInf = scale(fwd, popCurve * 420);
-        // Align horizontal airspeed toward new canopy heading during inflation (prevents flying backward after off-heading)
+        // Gentle initial forward surge on opening (brakes stowed -> slow forward speed at OPEN)
+        const driveInf = scale(fwd, popCurve * 170);
         const fwdInfAir = dot(infAirVel, fwd);
-        const fwdBoost = fwdInfAir < 4.0 ? scale(fwd, (4.0 - fwdInfAir) * 140 * popCurve) : vec3(0, 0, 0);
+        const fwdBoost = fwdInfAir < 2.2 ? scale(fwd, (2.2 - fwdInfAir) * 85 * popCurve) : vec3(0, 0, 0);
         const accelInf = add(
           scale(add(add(dragInf, liftInf), add(driveInf, fwdBoost)), 1 / JUMPER_MASS_KG),
           vec3(0, -GRAVITY, 0)
@@ -855,7 +855,7 @@ export class BaseJumpSimulation {
     const rawToggleDiff = this.rightToggleDeflection - this.leftToggleDeflection;
     const absToggleDiff = Math.abs(rawToggleDiff);
     const progressiveDiff = Math.sign(rawToggleDiff) * (absToggleDiff * 0.32 + absToggleDiff * absToggleDiff * 0.68);
-    const toggleTurn = progressiveDiff * (isBrakedTurn ? 1.05 : 1.0);
+    const toggleTurn = progressiveDiff * (isBrakedTurn ? 1.35 : 1.0);
     const frontRiserTurn = frontTurn * 1.65;
     const rearRiserTurn = rearTurn * 1.45;
     const turnInput = toggleTurn + frontRiserTurn + rearRiserTurn;
@@ -979,14 +979,16 @@ export class BaseJumpSimulation {
       z: perpUp.z * Math.cos(this.canopyRollRad) - right.z * Math.sin(this.canopyRollRad),
     });
 
-    // Early pressurization settling + natural polar lift (no artificial steady-lift cap)
+    // Early pressurization settling + low-airspeed sink penalty when braking/pivoting in place
     const pressurizeFactor = clamp(0.78 + (this.canopyTime / 1.1) * 0.22, 0.78, 1.0);
-    const liftMag = q * cl * pressurizeFactor * (1.0 - turnDive * 0.28) * (1.0 - surge * 0.22);
+    const lowAirLiftFactor = symBrake > 0.30 ? clamp(0.70 + horizAir / 14.0, 0.70, 1.0) : 1.0;
+    const liftMag = q * cl * pressurizeFactor * lowAirLiftFactor * (1.0 - turnDive * 0.28) * (1.0 - surge * 0.22);
 
-    // Front-riser dive thrust, spiral dive speed buildup, brake-release surge, and ram-air forward recovery
-    const ramAirRecovery = !isStalled && fwdAir < 3.0 ? (3.0 - fwdAir) * 0.45 : 0;
+    // Front-riser dive thrust, spiral dive speed buildup, brake-release surge, and ram-air recovery (only when brakes released)
+    const ramAirRecovery = !isStalled && symBrake < 0.25 && fwdAir < 3.0 ? (3.0 - fwdAir) * 0.45 : 0;
+    const brakeBackDrive = symBrake > 0.35 ? -symBrake * 0.55 : -symBrake * 0.18;
     const trimDrive =
-      (this.frontRiserDeflection * 1.15 - symBrake * 0.18 + turnDive * 0.95 + surge * 0.55 + ramAirRecovery) *
+      (this.frontRiserDeflection * 1.15 + brakeBackDrive + turnDive * 0.95 + surge * 0.55 + ramAirRecovery) *
       (isStalled ? 0.02 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 340);
 
