@@ -38,47 +38,70 @@ export class JumperVisual {
 
     const blackCloth = new THREE.MeshStandardMaterial({ map: jacketTex, roughness: 0.85 });
     const darkPants = new THREE.MeshStandardMaterial({ map: pantsTex, roughness: 0.88 });
+    const jacketTrimMat = new THREE.MeshStandardMaterial({ color: 0x14161b, roughness: 0.9 });
     const blackHelmetMat = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.74, metalness: 0.04 });
     const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1916, roughness: 0.94 });
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a886, roughness: 0.7 });
-    const sneakerMat = new THREE.MeshStandardMaterial({ color: 0xd9d6ce, roughness: 0.75 });
+    // Light olive / marsh-green outdoor sneakers
+    const sneakerMat = new THREE.MeshStandardMaterial({ color: 0x7c865d, roughness: 0.78 });
+    const sneakerTrimMat = new THREE.MeshStandardMaterial({ color: 0x596242, roughness: 0.82 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: 0xd9d6ca, roughness: 0.68 });
     const rigBlackMat = new THREE.MeshStandardMaterial({ map: rigTex, roughness: 0.72 });
     const padBlackMat = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.7 });
     const yellowStripeMat = new THREE.MeshStandardMaterial({ color: 0xf2c811, roughness: 0.5 });
 
-    // Athletic tapered torso (wide shoulders tapering to waist, rounded silhouette)
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.145, 0.54, 14), blackCloth);
-    torso.scale.set(1.14, 1.0, 0.68);
-    torso.position.y = 1.13;
+    // Casual black softshell/hoodie jacket (separate from pants — distinct hem & folded hood!)
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.192, 0.15, 0.53, 16), blackCloth);
+    torso.scale.set(1.14, 1.0, 0.69);
+    torso.position.y = 1.14;
     torso.castShadow = true;
     this.bodyPivot.add(torso);
 
-    // Pelvis / hips blend (natural width so legs sit cleanly under the hips)
-    const hips = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), darkPants);
-    hips.scale.set(1.24, 0.78, 0.8);
-    hips.position.y = 0.88;
+    // Jacket hem / waistband overlapping the top of the pants (clearly 2-piece outfit, not a jumpsuit)
+    const jacketHem = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.166, 0.085, 16), jacketTrimMat);
+    jacketHem.scale.set(1.16, 1.0, 0.74);
+    jacketHem.position.y = 0.885;
+    jacketHem.castShadow = true;
+    this.bodyPivot.add(jacketHem);
+
+    // Folded hoodie hood resting behind collar above the rig
+    const hood = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.032, 8, 14, Math.PI * 1.25), jacketTrimMat);
+    hood.rotation.x = Math.PI * 0.44;
+    hood.rotation.z = -Math.PI * 0.12;
+    hood.position.set(0, 1.405, 0.065);
+    this.bodyPivot.add(hood);
+
+    // Pelvis / upper cargo pants
+    const hips = new THREE.Mesh(new THREE.SphereGeometry(0.152, 14, 10), darkPants);
+    hips.scale.set(1.22, 0.76, 0.8);
+    hips.position.y = 0.855;
     this.bodyPivot.add(hips);
 
-    // Rounded shoulder caps so arms blend naturally into the jacket
+    // Rounded shoulder caps so sleeves blend naturally into the jacket
     for (const sx of [-0.21, 0.21]) {
       const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 10), blackCloth);
       shoulderCap.position.set(sx, 1.34, 0);
       this.bodyPivot.add(shoulderCap);
     }
 
-    // Contoured Black Rig / Container on back with full-length vertical yellow stripe + harness straps
-    const rig = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.46, 0.12), rigBlackMat);
+    // Contoured Black Rig / Container on back with yellow center stripe, bottom pack flap & harness straps
+    const rig = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 0.115), rigBlackMat);
     rig.position.set(0, 1.13, 0.155);
     rig.castShadow = true;
     this.bodyPivot.add(rig);
 
-    const rigTopCap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.28, 10), rigBlackMat);
+    const rigTopCap = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.28, 10), rigBlackMat);
     rigTopCap.rotation.z = Math.PI / 2;
-    rigTopCap.position.set(0, 1.36, 0.155);
+    rigTopCap.position.set(0, 1.355, 0.155);
     this.bodyPivot.add(rigTopCap);
 
-    const yellowStripe = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.465, 0.015), yellowStripeMat);
-    yellowStripe.position.set(0, 1.13, 0.215);
+    const rigBottomFlap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.275, 10), rigBlackMat);
+    rigBottomFlap.rotation.z = Math.PI / 2;
+    rigBottomFlap.position.set(0, 0.905, 0.152);
+    this.bodyPivot.add(rigBottomFlap);
+
+    const yellowStripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.46, 0.014), yellowStripeMat);
+    yellowStripe.position.set(0, 1.13, 0.214);
     this.bodyPivot.add(yellowStripe);
 
     const harnessMat = new THREE.MeshStandardMaterial({ color: 0x18191d, roughness: 0.78 });
@@ -101,25 +124,30 @@ export class JumperVisual {
     this.rigBackAnchor.position.set(0, 1.25, 0.24);
     this.bodyPivot.add(this.rigBackAnchor);
 
-    // Dark jacket collar + Oval Egg-Shaped Human Head + Short Hair + Matte Skate/BASE Helmet
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.085, 0.09, 12), blackCloth);
-    collar.position.y = 1.43;
+    // Neck + Jacket Collar + Human Head + Short Hair + Matte Black Skate/BASE Helmet
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.062, 0.1, 12), skinMat);
+    neck.position.y = 1.44;
+    this.bodyPivot.add(neck);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.088, 0.065, 14), jacketTrimMat);
+    collar.position.y = 1.415;
     this.bodyPivot.add(collar);
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 14), skinMat);
-    head.scale.set(0.88, 1.18, 0.96); // natural egg-shaped human head
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.104, 18, 16), skinMat);
+    head.scale.set(0.88, 1.16, 0.96);
     head.position.y = 1.56;
     head.castShadow = true;
     this.bodyPivot.add(head);
 
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x16181c });
-    for (const sx of [-0.034, 0.034]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), eyeMat);
-      eye.position.set(sx, 1.575, -0.092);
+    for (const sx of [-0.033, 0.033]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 6), eyeMat);
+      eye.position.set(sx, 1.575, -0.091);
       this.bodyPivot.add(eye);
     }
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.03, 0.02), skinMat);
-    nose.position.set(0, 1.548, -0.102);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.028, 6), skinMat);
+    nose.rotation.x = -Math.PI * 0.35;
+    nose.position.set(0, 1.55, -0.098);
     this.bodyPivot.add(nose);
 
     // Short cropped hair peeking out under the back rim of the helmet
@@ -130,9 +158,9 @@ export class JumperVisual {
     backHair.position.set(0, 1.505, 0.018);
     this.bodyPivot.add(backHair);
 
-    // Matte skate-style BASE helmet (elongated front-to-back, low rear coverage)
+    // Matte black skate/BASE helmet
     const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.118, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.61),
+      new THREE.SphereGeometry(0.118, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.61),
       blackHelmetMat
     );
     helmet.scale.set(0.95, 1.12, 1.07);
@@ -151,24 +179,36 @@ export class JumperVisual {
     chinStrap.position.set(0, 1.515, -0.015);
     this.bodyPivot.add(chinStrap);
 
-    // Articulated rounded arms (CapsuleGeometry upper arm + forearm + rounded human hands)
+    // Articulated rounded jacket sleeves + elbow joint spheres + wrist cuffs + sculpted hands
     const makeArm = (side: -1 | 1, shoulder: THREE.Group, elbow: THREE.Group) => {
       shoulder.position.set(side * 0.22, 1.34, 0);
-      const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.19, 6, 10), blackCloth);
+      const upperSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.19, 6, 10), blackCloth);
       upperSleeve.position.y = -0.13;
       upperSleeve.castShadow = true;
       shoulder.add(upperSleeve);
 
       elbow.position.set(0, -0.26, 0);
-      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.18, 6, 10), blackCloth);
+      const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), blackCloth);
+      elbow.add(elbowCap);
+
+      const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.18, 6, 10), blackCloth);
       forearm.position.y = -0.12;
       forearm.castShadow = true;
       elbow.add(forearm);
 
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), skinMat);
-      hand.scale.set(0.82, 1.18, 0.65);
-      hand.position.y = -0.265;
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.04, 0.032, 10), jacketTrimMat);
+      cuff.position.y = -0.225;
+      elbow.add(cuff);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), skinMat);
+      hand.scale.set(0.84, 1.16, 0.62);
+      hand.position.y = -0.268;
       elbow.add(hand);
+
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.026, 4, 6), skinMat);
+      thumb.position.set(-side * 0.026, -0.258, -0.02);
+      thumb.rotation.z = side * 0.45;
+      elbow.add(thumb);
 
       shoulder.add(elbow);
       this.bodyPivot.add(shoulder);
@@ -179,42 +219,62 @@ export class JumperVisual {
     this.leftArm.rotation.order = 'XYZ';
     this.rightArm.rotation.order = 'XYZ';
 
-    // Rounded legs with natural thigh/pant thickness, knee pads, leg straps & sculpted sneakers
-    const soleMat = new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.65 });
+    // Cargo pants (cargo thigh pockets, knee pads, ankle cuffs) + light-olive marsh sneakers
     const makeLeg = (side: -1 | 1, target: THREE.Group, knee: THREE.Group) => {
       target.position.set(side * 0.095, 0.86, 0);
-      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.084, 0.25, 6, 12), darkPants);
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.086, 0.25, 6, 12), darkPants);
       thigh.position.y = -0.2;
       thigh.castShadow = true;
       target.add(thigh);
 
+      // Cargo side pocket on outer thigh
+      const cargoPocket = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.13, 0.105), jacketTrimMat);
+      cargoPocket.position.set(side * 0.074, -0.22, 0);
+      target.add(cargoPocket);
+
       // Harness leg strap around upper thigh
-      const legStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.089, 0.089, 0.045, 10), harnessMat);
+      const legStrap = new THREE.Mesh(new THREE.CylinderGeometry(0.091, 0.091, 0.045, 10), harnessMat);
       legStrap.position.y = -0.14;
       target.add(legStrap);
 
       knee.position.set(0, -0.39, 0);
-      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.27, 6, 12), darkPants);
-      shin.position.y = -0.2;
+      const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.074, 10, 8), darkPants);
+      knee.add(kneeJoint);
+
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.073, 0.26, 6, 12), darkPants);
+      shin.position.y = -0.195;
       shin.castShadow = true;
       knee.add(shin);
+
+      const ankleCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.064, 0.04, 10), jacketTrimMat);
+      ankleCuff.position.y = -0.345;
+      knee.add(ankleCuff);
 
       const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.064, 8, 8), padBlackMat);
       kneePad.scale.set(0.95, 1.15, 0.55);
       kneePad.position.set(0, 0.01, -0.068);
       knee.add(kneePad);
 
-      // Sculpted sneaker (rounded upper + rubber sole)
-      const shoeUpper = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.11, 6, 10), sneakerMat);
+      // Light-olive / marsh-green outdoor sneaker (upper + ankle collar + tongue + rubber sole)
+      const shoeUpper = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.115, 6, 10), sneakerMat);
       shoeUpper.rotation.x = Math.PI / 2;
-      shoeUpper.scale.set(1.05, 1.0, 0.75);
+      shoeUpper.scale.set(1.06, 1.0, 0.76);
       shoeUpper.position.set(0, -0.415, -0.045);
       shoeUpper.castShadow = true;
       knee.add(shoeUpper);
 
-      const shoeSole = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.115, 4, 8), soleMat);
+      const shoeCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.055, 10), sneakerTrimMat);
+      shoeCollar.position.set(0, -0.382, 0.005);
+      knee.add(shoeCollar);
+
+      const shoeTongue = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.04, 0.045), sneakerTrimMat);
+      shoeTongue.rotation.x = -0.45;
+      shoeTongue.position.set(0, -0.388, -0.055);
+      knee.add(shoeTongue);
+
+      const shoeSole = new THREE.Mesh(new THREE.CapsuleGeometry(0.051, 0.12, 4, 8), soleMat);
       shoeSole.rotation.x = Math.PI / 2;
-      shoeSole.scale.set(1.1, 1.0, 0.32);
+      shoeSole.scale.set(1.12, 1.0, 0.32);
       shoeSole.position.set(0, -0.452, -0.045);
       knee.add(shoeSole);
 
