@@ -181,23 +181,26 @@ export class WorldScene {
     const rawPosY = this.camTarget.y + vertDist;
     const clampedPosY = Math.max(0.42, rawPosY);
 
-    // Single crisp opening shock jolt + very brief (~0.3s) lateral burst right at peak inflation
-    // (near-zero on static-line, scales with freefall delay/airspeed on slider-off openings).
+    // Punchy opening shock action (~0.6-0.75s): faster & stronger shake with longer freefall delay,
+    // near-zero on static-line.
     const delayIntensity = snapshot.staticLineAttached
       ? 0.04
-      : clamp((snapshot.freefallTime - 0.65) / 2.4, 0.04, 1.65);
+      : clamp((snapshot.freefallTime - 0.55) / 2.2, 0.05, 1.75);
     const openingShock =
       snapshot.deployState === 'INFLATING'
-        ? Math.sin(snapshot.inflationProgress * Math.PI) * (showSlider ? 0.55 : 1.55) * delayIntensity
+        ? Math.sin(snapshot.inflationProgress * Math.PI) * (showSlider ? 0.65 : 1.7) * delayIntensity
         : 0;
     const burst =
-      snapshot.deployState === 'INFLATING' && snapshot.inflationProgress > 0.05 && snapshot.inflationProgress < 0.55
-        ? Math.pow(Math.sin(((snapshot.inflationProgress - 0.05) / 0.50) * Math.PI), 1.8)
-        : 0;
-    const burstScale = burst * delayIntensity * (showSlider ? 0.48 : 1.0);
-    const shockJitterX = (Math.sin(timeSec * 52) * 0.34 + Math.sin(timeSec * 14) * 0.22) * burstScale;
-    const shockJitterY = Math.cos(timeSec * 44) * 0.20 * burstScale;
-    const shockDropY = -openingShock * 1.45 + shockJitterY;
+      snapshot.deployState === 'INFLATING'
+        ? Math.pow(Math.sin(clamp((snapshot.inflationProgress - 0.02) / 0.94, 0, 1) * Math.PI), 0.95)
+        : snapshot.phase === 'CANOPY' && snapshot.canopyTime < 0.28
+          ? (1 - snapshot.canopyTime / 0.28) * 0.45
+          : 0;
+    const burstScale = burst * delayIntensity * (showSlider ? 0.5 : 1.15);
+    const shakeFreq = 44 + delayIntensity * 26;
+    const shockJitterX = (Math.sin(timeSec * shakeFreq) * 0.44 + Math.sin(timeSec * 15) * 0.26) * burstScale;
+    const shockJitterY = Math.cos(timeSec * (shakeFreq * 0.88)) * 0.28 * burstScale;
+    const shockDropY = -openingShock * 1.55 + shockJitterY;
 
     const desiredPos = new THREE.Vector3(
       this.camTarget.x + Math.sin(this.camYaw) * (horizDist + openingShock * 1.5),
