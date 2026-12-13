@@ -62,6 +62,51 @@ function createPillowedCellGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
+function createTailPocketGeometry(): THREE.BufferGeometry {
+  const halfC = CHORD * 0.5;
+  const h = CELL_HEIGHT;
+  const upperCurve = new THREE.CubicBezierCurve(
+    new THREE.Vector2(halfC, 0.006),
+    new THREE.Vector2(halfC * 0.15, h * 0.58),
+    new THREE.Vector2(-halfC * 0.55, h * 0.72),
+    new THREE.Vector2(-halfC, h * 0.34)
+  );
+  const samples = upperCurve.getPoints(48);
+
+  const sampleUpperY = (z: number): number => {
+    for (let i = 0; i < samples.length - 1; i++) {
+      const a = samples[i];
+      const b = samples[i + 1];
+      if ((z <= a.x && z >= b.x) || (z >= a.x && z <= b.x)) {
+        const span = Math.abs(b.x - a.x);
+        const t = span > 1e-5 ? Math.abs(z - a.x) / span : 0;
+        return lerp(a.y, b.y, t);
+      }
+    }
+    return 0.01;
+  };
+
+  // Flat black patch sewn onto the upper skin of the center cell (~4cm ahead of trailing edge)
+  const tpW = 0.46;
+  const tpD = 0.38;
+  const centerZ = halfC - 0.035 - tpD * 0.5;
+  const geo = new THREE.PlaneGeometry(tpW, tpD, 4, 8);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, 0, centerZ);
+
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const spanNorm = clamp((x / (CELL_WIDTH * 0.5) + 1) * 0.5, 0, 1);
+    const pillow = Math.sin(spanNorm * Math.PI);
+    const lobeFactor = 0.72 + pillow * 0.46;
+    pos.setY(i, sampleUpperY(z) * lobeFactor + 0.007);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export class CanopyVisual {
   public readonly root = new THREE.Group();
   public readonly canopyGroup = new THREE.Group();
@@ -78,6 +123,7 @@ export class CanopyVisual {
 
   private readonly sliderMesh: THREE.Mesh;
   private readonly tailPocketMesh: THREE.Mesh;
+  private readonly tailPocketBasePositions: Float32Array;
   private readonly leftToggleMesh: THREE.Mesh;
   private readonly rightToggleMesh: THREE.Mesh;
 
@@ -170,13 +216,20 @@ export class CanopyVisual {
     );
     this.root.add(this.sliderMesh);
 
-    // Tail-pocket pouch on rear/tail of center cell (~3cm ahead of trailing edge, holds stowed lines until line stretch)
+    // Flat black tail-pocket patch sewn directly onto the upper skin of the center cell (~3.5cm from trailing edge)
+    const tpGeo = createTailPocketGeometry();
+    this.tailPocketBasePositions = new Float32Array((tpGeo.attributes.position as THREE.BufferAttribute).array as Float32Array);
     this.tailPocketMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.85 })
+      tpGeo,
+      new THREE.MeshStandardMaterial({
+        color: 0x12141a,
+        roughness: 0.88,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      })
     );
-    this.tailPocketMesh.position.set(0, -0.09, CHORD * 0.5 - 0.03 - 0.17);
-    this.canopyGroup.add(this.tailPocketMesh);
+    this.cellMeshes[3].add(this.tailPocketMesh);
 
     // Yellow toggles
     const toggleMat = new THREE.MeshStandardMaterial({ color: 0xf2c811, roughness: 0.5 });
@@ -267,32 +320,8 @@ export class CanopyVisual {
 
     this.canopyGroup.scale.set(spanScale, heightScale, chordScale);
 
-    // Keep tail-pocket pouch flush under the center-cell trailing edge and curl it down with brakes
-    // so it never pokes through the upper skin!
     const isLineStretch = snapshot.deployState === 'LINE_STRETCH';
     this.tailPocketMesh.visible = snapshot.deployState !== 'COLLAPSED';
-    if (this.tailPocketMesh.visible) {
-      const tpW = 0.44;
-      const tpH = isLineStretch ? 0.24 : 0.065;
-      const tpD = isLineStretch ? 0.36 : 0.34;
-      const baseTpZ = CHORD * 0.5 - 0.03 - tpD * 0.5;
-      const avgToggleDefl = isLineStretch
-        ? 0
-        : (snapshot.leftToggleDeflection + snapshot.rightToggleDeflection) * 0.5;
-      const tpU = Math.max(0, (baseTpZ - 0.78) / (CHORD * 0.5 - 0.78));
-      const tpCurl = Math.pow(tpU, 2.35);
-      this.tailPocketMesh.position.set(
-        0,
-        (isLineStretch ? -0.14 : -0.095) - tpCurl * avgToggleDefl * 0.74,
-        baseTpZ - tpCurl * avgToggleDefl * 0.14
-      );
-      this.tailPocketMesh.rotation.x = isLineStretch ? 0 : avgToggleDefl * 0.72;
-      this.tailPocketMesh.scale.set(
-        tpW / Math.max(0.05, spanScale),
-        tpH / Math.max(0.05, heightScale),
-        tpD / Math.max(0.05, chordScale)
-      );
-    }
 
     // Center-out sequential cell inflation + realistic trailing-edge-only toggle deflection!
     for (let i = 0; i < NUM_CELLS; i++) {
@@ -337,6 +366,27 @@ export class CanopyVisual {
         }
       }
       posAttr.needsUpdate = true;
+
+      // Deform the sewn-on tail-pocket patch identically with the center cell's upper skin curl
+      if (i === 3) {
+        const tpAttr = this.tailPocketMesh.geometry.attributes.position as THREE.BufferAttribute;
+        const tpArr = tpAttr.array as Float32Array;
+        for (let v = 0; v < tpAttr.count; v++) {
+          const idx = v * 3;
+          const bz = this.tailPocketBasePositions[idx + 2];
+          const by = this.tailPocketBasePositions[idx + 1];
+          if (bz > 0.78 && toggleDefl > 0.005) {
+            const u = (bz - 0.78) / (CHORD * 0.5 - 0.78);
+            const curl = Math.pow(u, 2.35);
+            tpArr[idx + 1] = by - curl * toggleDefl * 0.74;
+            tpArr[idx + 2] = bz - curl * toggleDefl * 0.14;
+          } else {
+            tpArr[idx + 1] = by;
+            tpArr[idx + 2] = bz;
+          }
+        }
+        tpAttr.needsUpdate = true;
+      }
     }
 
     // 4 Risers (Left Front, Left Rear, Right Front, Right Rear) from jumper shoulders
