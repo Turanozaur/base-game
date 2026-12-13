@@ -18,8 +18,8 @@ async function bootstrap() {
     {
       deploymentMethod: 'boc',
       sliderConfig: 'slider-off',
-      pcSizeInches: 41,
-      bridleLengthM: 3.2,
+      pcSizeInches: 40,
+      bridleLengthM: 2.9,
     },
     {
       baseSpeedMs: 4.0,

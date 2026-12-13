@@ -134,8 +134,8 @@ export class BaseJumpSimulation {
     this.rigConfig = {
       deploymentMethod: 'boc',
       sliderConfig: 'slider-off',
-      pcSizeInches: 41,
-      bridleLengthM: 3.2,
+      pcSizeInches: 40,
+      bridleLengthM: 2.9,
       ...rigConfig,
     };
     this.windField = new WindField({
@@ -608,16 +608,22 @@ export class BaseJumpSimulation {
       }
       const burbleDuration = 0.38 / clamp(speedFactor, 0.65, 1.55);
       this.applyFreefallGravityAndDrag(dt, 1.0);
+      const rigOrigin = add(this.position, vec3(0, 0.9, 0));
+      const pitchOffset = sub(this.pcPosition, rigOrigin);
+      if (length(pitchOffset) > bridleMax) {
+        this.pcPosition = add(rigOrigin, scale(normalize(pitchOffset), bridleMax));
+      }
       if (this.pcHesitationTimer <= 0 && this.deployTimer >= burbleDuration) {
         this.deployState = 'BRIDLE_STRETCH';
         this.deployTimer = 0;
       }
     } else if (this.deployState === 'BRIDLE_STRETCH') {
       this.applyFreefallGravityAndDrag(dt, 1.08);
-      const offset = sub(this.pcPosition, this.position);
+      const rigOrigin = add(this.position, vec3(0, 0.9, 0));
+      const offset = sub(this.pcPosition, rigOrigin);
       const dist = length(offset);
       if (dist > bridleMax) {
-        this.pcPosition = add(this.position, scale(normalize(offset), bridleMax));
+        this.pcPosition = add(rigOrigin, scale(normalize(offset), bridleMax));
       }
       const bridleDuration = 0.52 / speedFactor;
       if ((this.deployTimer >= bridleDuration && dist >= bridleMax * 0.88) || this.deployTimer >= bridleDuration * 1.4) {

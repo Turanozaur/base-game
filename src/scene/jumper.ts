@@ -310,14 +310,14 @@ export class JumperVisual {
     this.root.add(this.bodyPivot);
     scene.add(this.root);
 
-    // Deployed 41" Orange Pilot Chute (1.04m diameter -> 0.515m radius, gentle mushroom dome)
+    // Deployed 40" Orange Pilot Chute (~1.0m diameter -> 0.50m radius, gentle mushroom dome)
     const brightPcMat = new THREE.MeshStandardMaterial({
       color: 0xff6d1f,
       roughness: 0.62,
       side: THREE.DoubleSide,
     });
     const pcCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.515, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.48),
+      new THREE.SphereGeometry(0.50, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.48),
       brightPcMat
     );
     pcCap.scale.set(1, 0.44, 1); // ~1.06m (42") wide, ~0.23m gentle dome height
@@ -737,16 +737,17 @@ export class JumperVisual {
         this.deployedPcGroup.lookAt(startPos);
         this.deployedPcGroup.rotateX(-Math.PI / 2);
       } else if (snapshot.deployState === 'PC_PITCH' || snapshot.deployState === 'BRIDLE_STRETCH') {
-        // Compact folded bundle right after throw, unfolding into full mushroom dome as bridle stretches taut
-        const bridleTaut = Math.max(0, Math.min(1, (bridleDist - 0.45) / 2.35));
-        const unfold = snapshot.deployState === 'PC_PITCH' ? bridleTaut * 0.25 : 0.25 + 0.75 * bridleTaut;
-        const radScale = 0.20 + 0.80 * unfold;
-        const hScale = 0.55 + 0.45 * unfold;
-        this.deployedPcGroup.scale.set(radScale, hScale, radScale);
+        // Tight crumpled wad right after throw; only blossoms out once bridle nears 2.9m tautness
+        const bridleTaut = Math.max(0, Math.min(1, (bridleDist - 1.85) / 0.95));
+        const unfold = snapshot.deployState === 'PC_PITCH' ? 0 : bridleTaut * bridleTaut;
+        const radX = 0.13 + 0.87 * unfold;
+        const radZ = 0.17 + 0.83 * unfold;
+        const hScale = 0.34 + 0.66 * unfold;
+        this.deployedPcGroup.scale.set(radX, hScale, radZ);
         this.deployedPcGroup.lookAt(startPos);
         this.deployedPcGroup.rotateX(-Math.PI / 2);
       } else {
-        // Line stretch / inflating: full 41" inflated dome pulling away from jumper
+        // Line stretch / inflating: full 40" inflated dome pulling away from jumper
         this.deployedPcGroup.scale.set(1, 1, 1);
         this.deployedPcGroup.lookAt(startPos);
         this.deployedPcGroup.rotateX(-Math.PI / 2);
