@@ -348,8 +348,11 @@ export class JumperVisual {
     this.root.position.set(snapshot.position.x, snapshot.position.y, snapshot.position.z);
     this.root.rotation.set(0, snapshot.headingRad, 0);
 
-    // Body pitch/roll (use 'XYZ' normally, overridden to 'ZXY' in FREEFALL so roll banks around the horizontal spine)
-    this.bodyPivot.rotation.order = snapshot.phase === 'FREEFALL' ? 'ZXY' : 'XYZ';
+    // Body pitch/roll: keep 'ZXY' during FREEFALL and early DEPLOYING (before INFLATING) so throwing PC while banked never snaps Euler order!
+    const useBellyOrder =
+      snapshot.phase === 'FREEFALL' ||
+      (snapshot.phase === 'DEPLOYING' && snapshot.deployState !== 'INFLATING');
+    this.bodyPivot.rotation.order = useBellyOrder ? 'ZXY' : 'XYZ';
     this.bodyPivot.rotation.set(snapshot.pitchRad, 0, snapshot.rollRad);
     this.bodyPivot.position.set(0, 0, 0);
 
@@ -447,6 +450,10 @@ export class JumperVisual {
         this.rightElbow.rotation.set(0.85 * (1 - trackSweep * 0.7), 0, 0);
       }
     } else if (snapshot.phase === 'DEPLOYING') {
+      if (snapshot.deployState === 'PC_PITCH' || snapshot.deployState === 'BRIDLE_STRETCH') {
+        // Maintain smooth belly-fly pitch while throwing PC & stretching bridle (no snap!)
+        this.bodyPivot.rotation.x = snapshot.pitchRad * 0.6 - 0.75;
+      }
       if (snapshot.deployState === 'PC_PITCH') {
         // Crisp throw motion out to the right and slightly forward (~115 deg from rear body axis)
         this.rightArm.rotation.set(0.58, 0.22, 1.48);

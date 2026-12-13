@@ -153,14 +153,14 @@ export class SoundEngine {
     this.flutterGain.connect(this.masterGain);
     flutterSrc.start();
 
-    // 4. Canopy & Line Whistle (1.2 - 3.5 kHz)
+    // 4. Canopy & Line Whistle (soft, broad 0.95-2.1 kHz airflow over lines)
     const whistleSrc = this.ctx.createBufferSource();
     whistleSrc.buffer = this.noiseBuffer;
     whistleSrc.loop = true;
     this.whistleFilter = this.ctx.createBiquadFilter();
     this.whistleFilter.type = 'bandpass';
-    this.whistleFilter.frequency.value = 1400;
-    this.whistleFilter.Q.value = 2.8;
+    this.whistleFilter.frequency.value = 1100;
+    this.whistleFilter.Q.value = 1.35;
     this.whistleGain = this.ctx.createGain();
     this.whistleGain.gain.value = 0;
     whistleSrc.connect(this.whistleFilter);
@@ -259,60 +259,57 @@ export class SoundEngine {
     const normSpeed = clamp(airSpeed / 55, 0, 1);
     const isGrounded = snapshot.phase === 'LANDED' || snapshot.phase === 'CRASHED';
 
-    // 1. Wind Bed: quadratic gain & 120..2400 Hz cutoff from relative |v_air|
-    const lowTargetGain = isGrounded
-      ? clamp(length(snapshot.windAtJumper) * 0.006, 0.01, 0.05)
-      : 0.02 + Math.pow(normSpeed, 1.85) * 0.42;
-    const lowTargetFreq = 120 + Math.pow(normSpeed, 1.1) * 2280 + snapshot.turbulenceLevel * 220;
+    const underCanopy =
+      snapshot.phase === 'CANOPY' ||
+      snapshot.deployState === 'LINE_STRETCH' ||
+      snapshot.deployState === 'INFLATING';
 
-    const highTargetGain = isGrounded ? 0.004 : 0.006 + Math.pow(normSpeed, 2.0) * 0.24;
-    const highTargetFreq = 260 + normSpeed * 1950 + snapshot.turbulenceLevel * 240;
+    // 1. Wind Bed: crisp white bandpass + warm subtle brown low-end; calmer/warmer under canopy
+    const lowTargetGain = isGrounded
+      ? clamp(length(snapshot.windAtJumper) * 0.005, 0.008, 0.04)
+      : (0.012 + Math.pow(normSpeed, 1.75) * 0.14) * (underCanopy ? 0.65 : 1.0);
+    const lowTargetFreq = 160 + Math.pow(normSpeed, 1.0) * (underCanopy ? 520 : 950) + snapshot.turbulenceLevel * 120;
+
+    const highTargetGain = isGrounded
+      ? 0.004
+      : (0.018 + Math.pow(normSpeed, 1.55) * 0.30) * (underCanopy ? 0.68 : 1.0);
+    const highTargetFreq = 220 + normSpeed * (underCanopy ? 780 : 1250) + snapshot.turbulenceLevel * 180;
 
     this.windLowGain.gain.setTargetAtTime(lowTargetGain, now, 0.07);
     this.windLowFilter.frequency.setTargetAtTime(lowTargetFreq, now, 0.07);
     this.windHighGain.gain.setTargetAtTime(highTargetGain, now, 0.07);
     this.windHighFilter.frequency.setTargetAtTime(highTargetFreq, now, 0.07);
 
-    // 2. Suit / Body Flutter when |v_air| > 25 m/s
-    const flutterAmount = !isGrounded && airSpeed > 25 ? clamp((airSpeed - 25) / 28, 0, 1) : 0;
-    this.flutterGain.gain.setTargetAtTime(flutterAmount * 0.11, now, 0.08);
+    // 2. Suit / Body Flutter when |v_air| > 25 m/s (freefall only)
+    const flutterAmount = !isGrounded && !underCanopy && airSpeed > 25 ? clamp((airSpeed - 25) / 28, 0, 1) : 0;
+    this.flutterGain.gain.setTargetAtTime(flutterAmount * 0.09, now, 0.08);
     this.flutterLfo.frequency.setTargetAtTime(6 + flutterAmount * 8, now, 0.1);
 
-    // 3. Canopy & Line Whistle (1.2-3.5 kHz) driven by canopyAirspeed & gForce
-    const underCanopy =
-      snapshot.phase === 'CANOPY' ||
-      snapshot.deployState === 'LINE_STRETCH' ||
-      snapshot.deployState === 'INFLATING';
-    const canopySpdNorm = clamp((snapshot.canopyAirspeedMs - 4) / 14, 0, 1);
+    // 3. Canopy & Line Whistle (subtle 0.95-2.1 kHz) driven by canopyAirspeed & gForce
+    const canopySpdNorm = clamp((snapshot.canopyAirspeedMs - 5) / 14, 0, 1);
     const gBoost = clamp((snapshot.gForce - 1.0) / 1.5, 0, 1);
-    const whistleAmt = underCanopy ? clamp(canopySpdNorm * 0.65 + gBoost * 0.55, 0, 1) : 0;
-    this.whistleGain.gain.setTargetAtTime(whistleAmt * 0.055, now, 0.07);
-    this.whistleFilter.frequency.setTargetAtTime(1250 + canopySpdNorm * 1400 + gBoost * 850, now, 0.07);
+    const whistleAmt = underCanopy ? clamp(canopySpdNorm * 0.55 + gBoost * 0.45, 0, 1) : 0;
+    this.whistleGain.gain.setTargetAtTime(whistleAmt * 0.022, now, 0.08);
+    this.whistleFilter.frequency.setTargetAtTime(950 + canopySpdNorm * 700 + gBoost * 450, now, 0.08);
 
-    // 4. Stall / Toggle Luffing Buffet (4-8 Hz)
-    const stallAudio =
-      snapshot.phase === 'CANOPY'
-        ? snapshot.isStalled
-          ? 0.9
-          : snapshot.stallWarning || snapshot.aoaRatio > 0.88
-            ? 0.45
-            : 0
-        : 0;
-    this.buffetGain.gain.setTargetAtTime(stallAudio * 0.55, now, 0.07);
+    // 4. Stall Luffing Buffet (4-8 Hz) only when actually stalled
+    const stallAudio = snapshot.phase === 'CANOPY' && snapshot.isStalled ? 0.85 : 0;
+    this.buffetGain.gain.setTargetAtTime(stallAudio * 0.45, now, 0.07);
     this.buffetLfo.frequency.setTargetAtTime(4.5 + stallAudio * 3.5, now, 0.1);
 
     // 5. Deployment & Landing Foley
     if (snapshot.deployState !== this.lastDeployState) {
       if (snapshot.deployState === 'PC_PITCH') {
-        this.playOneShotBurst(680, 1.3, 0.16, 0.15);
+        // Barely audible soft toss swoosh
+        this.playOneShotBurst(650, 1.2, 0.11, 0.045);
       } else if (snapshot.deployState === 'BRIDLE_STRETCH') {
-        this.playOneShotBurst(850, 1.5, 0.28, 0.09);
+        // Subtle nylon bridle unspool
+        this.playOneShotBurst(820, 1.4, 0.14, 0.03);
       } else if (snapshot.deployState === 'INFLATING') {
-        // Layered snivel rustle + speed-scaled bottom-skin pressurization pop
-        const speedScale = clamp(airSpeed / 26, 0.35, 1.35);
-        const snivelDur = isSliderOff ? 0.62 : 2.6;
-        this.playOneShotBurst(isSliderOff ? 520 : 340, 0.85, snivelDur, isSliderOff ? 0.32 : 0.20);
-        this.playOneShotBurst(isSliderOff ? 120 : 82, 1.0, isSliderOff ? 0.24 : 0.38, (isSliderOff ? 0.34 : 0.18) * speedScale, true);
+        // Crisp, punchy opening snap / crack (brighter fabric pop on slider-off)
+        const speedScale = clamp(airSpeed / 26, 0.55, 1.25);
+        this.playOneShotBurst(isSliderOff ? 580 : 380, 0.85, isSliderOff ? 0.30 : 0.45, (isSliderOff ? 0.36 : 0.22) * speedScale);
+        this.playOneShotBurst(isSliderOff ? 125 : 88, 1.0, 0.22, (isSliderOff ? 0.32 : 0.18) * speedScale, true);
       }
       this.lastDeployState = snapshot.deployState;
     }

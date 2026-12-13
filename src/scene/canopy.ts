@@ -351,11 +351,8 @@ export class CanopyVisual {
       const posAttr = cell.geometry.attributes.position as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
       const baseArr = this.cellBasePositions[i];
-      const stallFlutter = snapshot.isStalled
-        ? 0.095
-        : snapshot.stallWarning || snapshot.aoaRatio > 0.85
-          ? 0.045
-          : clamp(snapshot.canopyAirspeedMs / 18, 0, 1) * 0.012;
+      // Trailing-edge flutter ONLY when deeply stalled (>3s brakes)
+      const stallFlutter = snapshot.isStalled ? 0.085 : 0;
       const noseTuck = dist <= 2 ? snapshot.frontRiserDeflection * (1 - dist * 0.25) : 0;
 
       for (let v = 0; v < posAttr.count; v++) {
