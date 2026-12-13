@@ -10,6 +10,39 @@ const ARCH_RADIUS = 8.1;
 const CHORD = 3.10;
 const CELL_HEIGHT = 0.67; // proportional thickness (~21.6% of chord)
 
+const SLIDER_WIDTH = 0.66;
+const SLIDER_DEPTH = 0.38;
+const GROMMET_X = 0.27;
+const GROMMET_Z = 0.135;
+
+/**
+ * Generates a procedural perforated mesh texture for a BASE-jumping mesh slider.
+ */
+function createSliderMeshTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.fillStyle = 'rgba(22, 24, 30, 0.85)';
+  const step = 8;
+  const bar = 3;
+  for (let x = 0; x < size; x += step) {
+    ctx.fillRect(x, 0, bar, size);
+  }
+  for (let y = 0; y < size; y += step) {
+    ctx.fillRect(0, y, size, bar);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 2.5);
+  return tex;
+}
+
 /**
  * Builds a single pressurized ram-air cell with pillowed upper/lower lobes,
  * thick rounded leading edge, and razor-thin stitched trailing edge.
@@ -113,15 +146,15 @@ export class CanopyVisual {
   private readonly cellMeshes: THREE.Mesh[] = [];
   private readonly cellBasePositions: Float32Array[] = [];
 
-  // 4 risers + 16 straight A/C lines + 16 cascaded B/D lines = 36 black segments
+  // 4 risers + up to 48 slider/canopy line segments = max 52 black segments
   private readonly blackLineSegments: THREE.LineSegments;
-  private readonly blackLinePositions = new Float32Array(36 * 2 * 3);
+  private readonly blackLinePositions = new Float32Array(52 * 2 * 3);
 
-  // 2 straight main red brake lines + 8 cascaded red upper brake lines (4 symmetric rays per side) = 10 red segments
+  // Up to 12 red brake line segments (with slider grommet routing)
   private readonly redLineSegments: THREE.LineSegments;
-  private readonly redLinePositions = new Float32Array(10 * 2 * 3);
+  private readonly redLinePositions = new Float32Array(12 * 2 * 3);
 
-  private readonly sliderMesh: THREE.Mesh;
+  private readonly sliderGroup: THREE.Group;
   private readonly tailPocketMesh: THREE.Mesh;
   private readonly tailPocketBasePositions: Float32Array;
   private readonly leftToggleMesh: THREE.Mesh;
@@ -209,12 +242,49 @@ export class CanopyVisual {
     this.redLineSegments.frustumCulled = false;
     this.root.add(this.redLineSegments);
 
-    // Slider mesh (visible in slider-up mode)
-    this.sliderMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.05, 0.03, 0.65),
-      new THREE.MeshStandardMaterial({ color: 0x222226, roughness: 0.8 })
+    // BASE mesh slider with perimeter tape and 4 corner metal grommets (visible in slider-up mode)
+    this.sliderGroup = new THREE.Group();
+    const meshCenter = new THREE.Mesh(
+      new THREE.PlaneGeometry(SLIDER_WIDTH - 0.06, SLIDER_DEPTH - 0.06),
+      new THREE.MeshStandardMaterial({
+        map: createSliderMeshTexture(),
+        transparent: true,
+        alphaTest: 0.15,
+        roughness: 0.85,
+        side: THREE.DoubleSide,
+      })
     );
-    this.root.add(this.sliderMesh);
+    meshCenter.rotation.x = -Math.PI / 2;
+    this.sliderGroup.add(meshCenter);
+
+    const tapeMat = new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.82 });
+    const tapeW = 0.048;
+    const tapeH = 0.01;
+    const frontTape = new THREE.Mesh(new THREE.BoxGeometry(SLIDER_WIDTH, tapeH, tapeW), tapeMat);
+    frontTape.position.z = -SLIDER_DEPTH * 0.5 + tapeW * 0.5;
+    const rearTape = new THREE.Mesh(new THREE.BoxGeometry(SLIDER_WIDTH, tapeH, tapeW), tapeMat);
+    rearTape.position.z = SLIDER_DEPTH * 0.5 - tapeW * 0.5;
+    const leftTape = new THREE.Mesh(new THREE.BoxGeometry(tapeW, tapeH, SLIDER_DEPTH), tapeMat);
+    leftTape.position.x = -SLIDER_WIDTH * 0.5 + tapeW * 0.5;
+    const rightTape = new THREE.Mesh(new THREE.BoxGeometry(tapeW, tapeH, SLIDER_DEPTH), tapeMat);
+    rightTape.position.x = SLIDER_WIDTH * 0.5 - tapeW * 0.5;
+    this.sliderGroup.add(frontTape, rearTape, leftTape, rightTape);
+
+    const grommetGeo = new THREE.TorusGeometry(0.022, 0.006, 8, 16);
+    grommetGeo.rotateX(Math.PI / 2);
+    const grommetMat = new THREE.MeshStandardMaterial({
+      color: 0xc8cdd6,
+      metalness: 0.85,
+      roughness: 0.25,
+    });
+    for (const gx of [-GROMMET_X, GROMMET_X]) {
+      for (const gz of [-GROMMET_Z, GROMMET_Z]) {
+        const grommet = new THREE.Mesh(grommetGeo, grommetMat);
+        grommet.position.set(gx, 0, gz);
+        this.sliderGroup.add(grommet);
+      }
+    }
+    this.root.add(this.sliderGroup);
 
     // Flat black tail-pocket patch sewn directly onto the upper skin of the center cell (~3.5cm from trailing edge)
     const tpGeo = createTailPocketGeometry();
@@ -454,6 +524,26 @@ export class CanopyVisual {
     const rFrontTop = toWorld(0.22, riserTopY, -0.09).lerp(midRiserCenter, twistPinch);
     const rRearTop = toWorld(0.22, riserTopY, 0.09).lerp(midRiserCenter, twistPinch);
 
+    const midRiser = lFrontTop.clone().lerp(rRearTop, 0.5);
+    const sliderActive = showSlider && (snapshot.deployState === 'INFLATING' || snapshot.deployState === 'OPEN');
+    this.sliderGroup.visible = sliderActive;
+    let gFL = lFrontTop;
+    let gFR = rFrontTop;
+    let gRL = lRearTop;
+    let gRR = rRearTop;
+    const sliderT = snapshot.sliderProgress * 0.94;
+    const sliderHeightFrac = 1 - sliderT;
+    if (sliderActive) {
+      const canopyCenter = canopyPos.clone().add(new THREE.Vector3(0, -0.45, 0));
+      this.sliderGroup.position.lerpVectors(canopyCenter, midRiser, sliderT);
+      this.sliderGroup.rotation.set(snapshot.canopyPitchRad, snapshot.canopyHeadingRad, snapshot.rollRad, 'YXZ');
+      this.sliderGroup.updateMatrixWorld(true);
+      gFL = new THREE.Vector3(-GROMMET_X, 0, -GROMMET_Z).applyMatrix4(this.sliderGroup.matrixWorld);
+      gFR = new THREE.Vector3(GROMMET_X, 0, -GROMMET_Z).applyMatrix4(this.sliderGroup.matrixWorld);
+      gRL = new THREE.Vector3(-GROMMET_X, 0, GROMMET_Z).applyMatrix4(this.sliderGroup.matrixWorld);
+      gRR = new THREE.Vector3(GROMMET_X, 0, GROMMET_Z).applyMatrix4(this.sliderGroup.matrixWorld);
+    }
+
     let bIdx = 0;
     const addBlackLine = (a: THREE.Vector3, b: THREE.Vector3) => {
       const base = bIdx * 6;
@@ -496,6 +586,30 @@ export class CanopyVisual {
         const targetPt = bundleTop.clone().add(new THREE.Vector3(tinyOff, 0, 0));
         addBlackLine(frontRiser, targetPt);
         addBlackLine(rearRiser, targetPt);
+      } else if (sliderActive) {
+        const gFront = isLeft ? gFL : gFR;
+        const gRear = isLeft ? gRL : gRR;
+        const aPt = getCanopyAttach(idx, -CHORD * 0.36);
+        const bPt = getCanopyAttach(idx, -CHORD * 0.12);
+        addBlackLine(frontRiser, gFront);
+        addBlackLine(gFront, aPt);
+        if (sliderHeightFrac < 0.7) {
+          const abCascade = gFront.clone().lerp(aPt, (0.7 - sliderHeightFrac) / (1 - sliderHeightFrac));
+          addBlackLine(abCascade, bPt);
+        } else {
+          addBlackLine(gFront, bPt);
+        }
+
+        const cPt = getCanopyAttach(idx, CHORD * 0.12);
+        const dPt = getCanopyAttach(idx, CHORD * 0.36);
+        addBlackLine(rearRiser, gRear);
+        addBlackLine(gRear, cPt);
+        if (sliderHeightFrac < 0.7) {
+          const cdCascade = gRear.clone().lerp(cPt, (0.7 - sliderHeightFrac) / (1 - sliderHeightFrac));
+          addBlackLine(cdCascade, dPt);
+        } else {
+          addBlackLine(gRear, dPt);
+        }
       } else {
         const aPt = getCanopyAttach(idx, -CHORD * 0.36);
         const bPt = getCanopyAttach(idx, -CHORD * 0.12);
@@ -511,6 +625,7 @@ export class CanopyVisual {
       }
     }
 
+    this.blackLineSegments.geometry.setDrawRange(0, bIdx * 2);
     this.blackLineSegments.geometry.attributes.position.needsUpdate = true;
 
     // Red steering / brake lines: 1 straight main line per toggle -> 4 upper branches ~1.7-1.8m below canopy
@@ -550,9 +665,20 @@ export class CanopyVisual {
         .add(leftTailPts[2])
         .add(leftTailPts[3])
         .multiplyScalar(0.25);
-      const leftBrakeCascade = leftHand.clone().lerp(leftTailCenter, 0.65); // ~1.7-1.8m below canopy, centered!
-      addRedLine(leftHand, leftBrakeCascade);
-      for (const tp of leftTailPts) addRedLine(leftBrakeCascade, tp);
+      if (sliderActive) {
+        addRedLine(leftHand, gRL);
+        if (sliderHeightFrac < 0.65) {
+          const leftBrakeCascade = gRL.clone().lerp(leftTailCenter, (0.65 - sliderHeightFrac) / (1 - sliderHeightFrac));
+          addRedLine(gRL, leftBrakeCascade);
+          for (const tp of leftTailPts) addRedLine(leftBrakeCascade, tp);
+        } else {
+          for (const tp of leftTailPts) addRedLine(gRL, tp);
+        }
+      } else {
+        const leftBrakeCascade = leftHand.clone().lerp(leftTailCenter, 0.65); // ~1.7-1.8m below canopy, centered!
+        addRedLine(leftHand, leftBrakeCascade);
+        for (const tp of leftTailPts) addRedLine(leftBrakeCascade, tp);
+      }
 
       const rightTailPts = [0.35, 1.0, 2.0, 3.0].map((idx) =>
         getCanopyAttach(idx, CHORD * 0.46, snapshot.rightToggleDeflection * 0.58)
@@ -563,11 +689,23 @@ export class CanopyVisual {
         .add(rightTailPts[2])
         .add(rightTailPts[3])
         .multiplyScalar(0.25);
-      const rightBrakeCascade = rightHand.clone().lerp(rightTailCenter, 0.65);
-      addRedLine(rightHand, rightBrakeCascade);
-      for (const tp of rightTailPts) addRedLine(rightBrakeCascade, tp);
+      if (sliderActive) {
+        addRedLine(rightHand, gRR);
+        if (sliderHeightFrac < 0.65) {
+          const rightBrakeCascade = gRR.clone().lerp(rightTailCenter, (0.65 - sliderHeightFrac) / (1 - sliderHeightFrac));
+          addRedLine(gRR, rightBrakeCascade);
+          for (const tp of rightTailPts) addRedLine(rightBrakeCascade, tp);
+        } else {
+          for (const tp of rightTailPts) addRedLine(gRR, tp);
+        }
+      } else {
+        const rightBrakeCascade = rightHand.clone().lerp(rightTailCenter, 0.65);
+        addRedLine(rightHand, rightBrakeCascade);
+        for (const tp of rightTailPts) addRedLine(rightBrakeCascade, tp);
+      }
     }
 
+    this.redLineSegments.geometry.setDrawRange(0, rIdx * 2);
     this.redLineSegments.geometry.attributes.position.needsUpdate = true;
 
     this.leftToggleMesh.position.copy(leftHand);
@@ -575,13 +713,5 @@ export class CanopyVisual {
     const showToggles = snapshot.phase === 'CANOPY' || snapshot.deployState === 'INFLATING';
     this.leftToggleMesh.visible = showToggles;
     this.rightToggleMesh.visible = showToggles;
-
-    this.sliderMesh.visible = showSlider && (snapshot.deployState === 'INFLATING' || snapshot.deployState === 'OPEN');
-    if (this.sliderMesh.visible) {
-      const midRiser = lFrontTop.clone().lerp(rRearTop, 0.5);
-      const canopyCenter = canopyPos.clone().add(new THREE.Vector3(0, -0.45, 0));
-      this.sliderMesh.position.lerpVectors(canopyCenter, midRiser, snapshot.sliderProgress * 0.88);
-      this.sliderMesh.rotation.y = snapshot.canopyHeadingRad;
-    }
   }
 }
