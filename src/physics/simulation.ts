@@ -521,8 +521,11 @@ export class BaseJumpSimulation {
       if (lineT >= 1) {
         this.deployState = 'INFLATING';
         this.deployTimer = 0;
-        // Stronger, snappier opening pendulum kick based on body attitude & off-heading at line stretch!
-        const speedKick = clamp(jumperAirSpeed / 20, 0.45, 1.85);
+        // Single crisp opening pendulum kick scaled by airspeed/delay (almost zero on static-line, strong on slider-off delays)
+        const rawSpeedKick = this.staticLineAttached
+          ? 0.14
+          : clamp((jumperAirSpeed - 6.0) / 16.0, 0.14, 1.75);
+        const speedKick = rawSpeedKick * (isSliderOff ? 1.15 : 0.65);
         this.swingPitchVel = (1.65 - this.pitchRad * 2.35) * speedKick;
         this.swingRollVel = (-this.rollRad * 3.4 - this.targetOffHeadingRad * 1.55) * speedKick;
         this.prevHorizAir = jumperAirSpeed;
@@ -606,9 +609,9 @@ export class BaseJumpSimulation {
   }
 
   private stepLinePendulum(dt: number, forwardAccelForce: number, turnRollDrive: number, gustTorque: number): void {
-    // Crisp, snappy gravity-driven pendulum: 1 clean opposite backswing, then settles vertically
+    // Crisp, snappy gravity-driven pendulum: 1 clean primary swing back-and-forth, then gently settles
     const k = 14.5;
-    const damping = 2.85;
+    const damping = 3.6;
 
     const pitchAccel = -k * this.swingPitchRad - damping * this.swingPitchVel - forwardAccelForce;
     this.swingPitchVel += pitchAccel * dt;

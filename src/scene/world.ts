@@ -181,14 +181,16 @@ export class WorldScene {
     const rawPosY = this.camTarget.y + vertDist;
     const clampedPosY = Math.max(0.42, rawPosY);
 
-    // Opening shock camera "BOOM!" scaled by freefall delay (almost zero on static-line, sharp & punchy on long delays!)
-    const delayIntensity = clamp((snapshot.freefallTime - 0.55) / 2.2, 0.06, 1.55);
+    // Single crisp opening shock jolt (no high-frequency vibration): near-zero on static-line,
+    // scales with freefall delay/airspeed on slider-off openings.
+    const delayIntensity = snapshot.staticLineAttached
+      ? 0.04
+      : clamp((snapshot.freefallTime - 0.65) / 2.4, 0.04, 1.65);
     const openingShock =
       snapshot.deployState === 'INFLATING'
-        ? Math.pow(Math.sin(snapshot.inflationProgress * Math.PI), 0.7) * (showSlider ? 0.72 : 1.65) * delayIntensity
+        ? Math.sin(snapshot.inflationProgress * Math.PI) * (showSlider ? 0.55 : 1.55) * delayIntensity
         : 0;
-    const shockShakeX = Math.sin(timeSec * 58) * openingShock * 0.46;
-    const shockShakeY = Math.cos(timeSec * 50) * openingShock * 0.54 - openingShock * 1.55;
+    const shockDropY = -openingShock * 1.45;
 
     const desiredPos = new THREE.Vector3(
       this.camTarget.x + Math.sin(this.camYaw) * (horizDist + openingShock * 1.5),
@@ -199,15 +201,14 @@ export class WorldScene {
 
     // When looking upward from the ground, tilt lookAt upward instead of stopping at ground level
     const lookTarget = this.camTarget.clone();
-    lookTarget.y += shockShakeY * 0.55;
-    lookTarget.x += shockShakeX * 0.5;
+    lookTarget.y += shockDropY * 0.35;
     if (rawPosY < 0.42) {
       lookTarget.y += (0.42 - rawPosY) * 1.45;
     }
 
     this.camera.position.set(
-      this.camPos.x + shockShakeX,
-      Math.max(0.35, this.camPos.y + shockShakeY),
+      this.camPos.x,
+      Math.max(0.35, this.camPos.y + shockDropY),
       this.camPos.z
     );
     this.camera.lookAt(lookTarget);
