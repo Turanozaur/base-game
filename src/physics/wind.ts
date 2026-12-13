@@ -19,9 +19,15 @@ export interface WindSample {
 
 export class WindField {
   private config: WindConfig;
+  private terrainHeightFn?: (x: number, z: number) => number;
 
-  constructor(config: WindConfig) {
+  constructor(config: WindConfig, terrainHeightFn?: (x: number, z: number) => number) {
     this.config = { ...config };
+    this.terrainHeightFn = terrainHeightFn;
+  }
+
+  public setTerrainHeightFn(fn?: (x: number, z: number) => number): void {
+    this.terrainHeightFn = fn;
   }
 
   public setConfig(config: Partial<WindConfig>): void {
@@ -95,6 +101,39 @@ export class WindField {
           wx += (-blowDir.z) * rotorCross * rotorStrength * 1.4;
           wz += blowDir.x * rotorCross * rotorStrength * 1.4;
         }
+      }
+    }
+
+    // Upwind terrain raymarch for cliff/ridge wind shadow & leeward rotors (works on any terrain heightfield)
+    if (this.terrainHeightFn && baseSpeed > 0.5) {
+      let maxObstruction = 0;
+      let obstructionDist = 120;
+      const steps = 16;
+      const maxRay = 110;
+      for (let i = 1; i <= steps; i++) {
+        const d = (i / steps) * maxRay;
+        const rx = pos.x - blowDir.x * d;
+        const rz = pos.z - blowDir.z * d;
+        const terrainY = this.terrainHeightFn(rx, rz);
+        const rayY = pos.y + d * 0.08; // slight upward cone for leeward wake expansion
+        const block = terrainY - rayY;
+        if (block > maxObstruction) {
+          maxObstruction = block;
+          obstructionDist = d;
+        }
+      }
+      if (maxObstruction > 0.5) {
+        const distDecay = clamp(1 - obstructionDist / maxRay, 0, 1);
+        const depthFactor = clamp(maxObstruction / 12, 0.25, 1);
+        inShadow = true;
+        const terrainShadow = 1 - 0.72 * distDecay * depthFactor;
+        wx *= terrainShadow;
+        wz *= terrainShadow;
+
+        const rotorStrength = distDecay * depthFactor * Math.min(1, baseSpeed / 6);
+        turbulence += rotorStrength * 0.85;
+        const rotorWave = Math.sin(timeSec * 5.8 + obstructionDist * 0.22 + pos.y * 0.25);
+        wy += rotorWave * rotorStrength * 2.1;
       }
     }
 

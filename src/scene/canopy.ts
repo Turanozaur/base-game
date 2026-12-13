@@ -400,10 +400,22 @@ export class CanopyVisual {
         )
         .add(jumperPos);
 
-    const lFrontBase = toWorld(-0.18, shoulderY, -0.05);
-    const lRearBase = toWorld(-0.18, shoulderY, 0.06);
-    const rFrontBase = toWorld(0.18, shoulderY, -0.05);
-    const rRearBase = toWorld(0.18, shoulderY, 0.06);
+    const twistYaw = clamp(snapshot.lineTwistAngleRad * 0.25, -Math.PI * 0.75, Math.PI * 0.75);
+    const cosTw = Math.cos(twistYaw);
+    const sinTw = Math.sin(twistYaw);
+    const baseOffset = (lx: number, lz: number) => ({
+      x: lx * cosTw - lz * sinTw,
+      z: lx * sinTw + lz * cosTw,
+    });
+    const lfB = baseOffset(-0.18, -0.05);
+    const lrB = baseOffset(-0.18, 0.06);
+    const rfB = baseOffset(0.18, -0.05);
+    const rrB = baseOffset(0.18, 0.06);
+
+    const lFrontBase = toWorld(lfB.x, shoulderY, lfB.z);
+    const lRearBase = toWorld(lrB.x, shoulderY, lrB.z);
+    const rFrontBase = toWorld(rfB.x, shoulderY, rfB.z);
+    const rRearBase = toWorld(rrB.x, shoulderY, rrB.z);
 
     const lFrontTop = toWorld(-0.22, riserTopY, -0.09);
     const lRearTop = toWorld(-0.22, riserTopY, 0.09);

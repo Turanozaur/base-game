@@ -106,4 +106,7 @@ export interface PhysicsSnapshot {
   staticLineRiggingProgress: number;
   staticLineAnchor: Vec3;
   handReachProgress: number;
+  pcInBurble: boolean;
+  lineTwistTurns: number;
+  lineTwistAngleRad: number;
 }

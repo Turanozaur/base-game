@@ -444,7 +444,13 @@ export class GameHud {
           this.badgeEl.textContent = 'CANOPY (TOGGLES)';
           this.badgeEl.classList.add('ok');
         }
-        this.hintEl.textContent = 'A/D: Toggles • S / Space: Flare / Brakes • W: Front Risers';
+        if (snapshot.lineTwistTurns > 0.1) {
+          this.badgeEl.textContent = `LINE TWIST (${snapshot.lineTwistTurns.toFixed(1)}T)`;
+          this.badgeEl.classList.add('warning');
+          this.hintEl.textContent = 'LINE TWIST! Hold A/D to kick & untwist lines';
+        } else {
+          this.hintEl.textContent = 'A/D: Toggles • S / Space: Flare / Brakes • W: Front Risers • Q/E: Rear Risers';
+        }
         this.touchActionBtn.textContent = 'FLARE';
       } else {
         // LANDED / CRASHED

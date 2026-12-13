@@ -474,13 +474,29 @@ export class JumperVisual {
       this.leftElbow.rotation.set(0.2, 0, 0);
       this.rightElbow.rotation.set(0.2, 0, 0);
       if (snapshot.landingOutcome === 'CRASH') {
-        if (snapshot.position.y >= 0.8) {
-          // Hung up limp on the antenna
+        if (snapshot.crashReason === 'TOWER' || snapshot.crashReason === 'POWERLINE') {
+          // Hung up limp on the antenna / powerline
           this.bodyPivot.rotation.set(0.22, 0.15, 0.18);
           this.bodyPivot.position.y = 0;
         } else {
-          this.bodyPivot.rotation.set(Math.PI * 0.48, 0.3, 0.4);
-          this.bodyPivot.position.y = 0.22;
+          // Momentum-driven ragdoll tumble & sprawl on ground impact
+          const skidSpd = Math.hypot(snapshot.velocity.x, snapshot.velocity.z);
+          const flail = Math.min(1, skidSpd / 6);
+          const t = snapshot.postLandingTime;
+          this.bodyPivot.rotation.set(
+            Math.PI * 0.48 + Math.sin(t * 9) * 0.35 * flail,
+            0.3 + snapshot.rollRad * 0.4,
+            0.4 + Math.cos(t * 8) * 0.35 * flail
+          );
+          this.bodyPivot.position.y = 0.22 + Math.abs(Math.sin(t * 7)) * 0.12 * flail;
+          this.leftArm.rotation.set(1.2 * flail + 0.4, 0, -0.9 - 0.5 * flail);
+          this.rightArm.rotation.set(-0.6 * flail + 0.3, 0, 0.9 + 0.5 * flail);
+          this.leftElbow.rotation.set(0.7, 0, 0);
+          this.rightElbow.rotation.set(0.9, 0, 0);
+          this.leftLeg.rotation.set(0.35 * flail, 0, -0.22);
+          this.rightLeg.rotation.set(-0.45 * flail, 0, 0.28);
+          this.leftKnee.rotation.set(-0.45, 0, 0);
+          this.rightKnee.rotation.set(-0.65, 0, 0);
         }
       } else if (snapshot.landingOutcome === 'PLF' && snapshot.postLandingTime < 2.1) {
         // Hard landing (GTA-style fall onto ground, then get back up!)

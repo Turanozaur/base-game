@@ -60,6 +60,8 @@ export class BaseJumpSimulation {
   private pcPosition: Vec3 = vec3(0, ANTENNA_HEIGHT_M, 0);
   private pcVelocity: Vec3 = vec3(0, 0, 0);
   private pcDeployed = false;
+  private pcHesitationTimer = 0;
+  private lineTwistAngleRad = 0;
 
   private canopyPosition: Vec3 = vec3(0, ANTENNA_HEIGHT_M, 0);
   private canopyHeadingRad = 0;
@@ -99,7 +101,17 @@ export class BaseJumpSimulation {
   private prevSymBrake = 0;
   private brakeSurgeLevel = 0;
 
+  private static readonly FIXED_DT = 1 / 120;
+  private fixedAccumulator = 0;
+  private pendingJustPressed = false;
+  private pendingJustReleased = false;
+
   private lastWindSample = {
+    wind: vec3(0, 0, 0),
+    inShadow: false,
+    turbulence: 0,
+  };
+  private canopyWindSample = {
     wind: vec3(0, 0, 0),
     inShadow: false,
     turbulence: 0,
@@ -159,6 +171,8 @@ export class BaseJumpSimulation {
       (this.rigConfig.deploymentMethod === 'static-line' && this.staticLineAttached);
     this.waitingForJumpRelease = false;
     this.pcDeployed = false;
+    this.pcHesitationTimer = 0;
+    this.lineTwistAngleRad = 0;
     this.pcPosition = vec3(0, ANTENNA_HEIGHT_M, 0);
     this.pcVelocity = vec3(0, 0, 0);
     this.canopyPosition = vec3(0, ANTENNA_HEIGHT_M, 0);
@@ -193,29 +207,54 @@ export class BaseJumpSimulation {
     this.prevHorizAir = 0;
     this.prevSymBrake = 0;
     this.brakeSurgeLevel = 0;
+    this.fixedAccumulator = 0;
+    this.pendingJustPressed = false;
+    this.pendingJustReleased = false;
   }
 
   public step(dt: number, input: ControlInput): void {
-    const safeDt = clamp(dt, 0.001, 0.05);
-    this.simTime += safeDt;
+    const frameDt = clamp(dt, 0, 0.05);
+    this.fixedAccumulator += frameDt;
+    if (input.actionJustPressed) this.pendingJustPressed = true;
+    if (input.actionJustReleased) this.pendingJustReleased = true;
+
+    const maxSubSteps = 8;
+    let steps = 0;
+    while (this.fixedAccumulator >= BaseJumpSimulation.FIXED_DT && steps < maxSubSteps) {
+      const subInput: ControlInput = {
+        ...input,
+        actionJustPressed: this.pendingJustPressed,
+        actionJustReleased: this.pendingJustReleased,
+      };
+      this.pendingJustPressed = false;
+      this.pendingJustReleased = false;
+      this.stepFixed(BaseJumpSimulation.FIXED_DT, subInput);
+      this.fixedAccumulator -= BaseJumpSimulation.FIXED_DT;
+      steps++;
+    }
+  }
+
+  private stepFixed(dt: number, input: ControlInput): void {
+    this.simTime += dt;
     this.lastWindSample = this.windField.sample(this.position, this.simTime);
+    this.canopyWindSample = this.windField.sample(this.canopyPosition, this.simTime);
 
     switch (this.phase) {
       case 'PLATFORM':
-        this.stepPlatform(safeDt, input);
+        this.stepPlatform(dt, input);
         break;
       case 'FREEFALL':
-        this.stepFreefall(safeDt, input);
+        this.stepFreefall(dt, input);
         break;
       case 'DEPLOYING':
-        this.stepDeploying(safeDt);
+        this.stepDeploying(dt);
         break;
       case 'CANOPY':
-        this.stepCanopy(safeDt, input);
+        this.stepCanopy(dt, input);
         break;
       case 'LANDED':
       case 'CRASHED':
-        this.stepPostLanding(safeDt, input);
+        this.stepPostLanding(dt, input);
         break;
     }
   }
@@ -356,19 +395,33 @@ export class BaseJumpSimulation {
     this.rollRad = clamp(lerp(this.rollRad, -input.moveX * 0.65 * airAuthority, dt * 4.5), -0.85, 0.85);
     this.headingRad = wrapAngleRad(this.headingRad - input.moveX * 1.15 * airAuthority * dt);
 
-    // Realistic freefall drag: belly-to-earth terminal velocity ~54 m/s (reached ~10-12s)
-    // From 109m with no parachute, impact occurs in ~4.9-5.1s!
-    const headDownFactor = clamp((-this.pitchRad - 1.0) / 1.15, 0, 1);
-    const trackAmount = clamp((-this.pitchRad - 0.3) / 0.65, 0, 1) * (1 - headDownFactor * 0.7);
-    const cd = (0.78 - trackAmount * 0.24) * (1 - headDownFactor * 0.38);
-    const cl = trackAmount * 0.42;
-    const area = 0.62;
+    // Realistic AoA-driven freefall aerodynamics:
+    // - Belly-to-earth (arch): A=0.66 m², Cd~0.78 -> ~52-55 m/s terminal
+    // - Tracking: pitched forward -> higher Cl (L/D up to ~1.25), lower sink
+    // - Steep/head-down or excessive AoA: tracking stall & roll/pitch instability
+    const horizAirSpd = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
+    const airDiveAngle = Math.atan2(-airVel.y, Math.max(1.0, horizAirSpd));
+    const headDownFactor = clamp((-this.pitchRad - 1.15) / 1.0, 0, 1);
+    const trackAmount = clamp((-this.pitchRad - 0.25) / 0.72, 0, 1) * (1 - headDownFactor * 0.78);
+    const trackAoA = clamp(airDiveAngle - (-this.pitchRad * 0.58), -0.45, 1.35);
+    const trackStall = clamp((Math.abs(this.rollRad) - 0.48) / 0.35 + Math.max(0, -this.pitchRad - 1.35) * 0.9, 0, 1);
+    if (trackStall > 0.15 && speed > 10) {
+      // Unstable excessive AoA / bank induces tumble wobble
+      this.rollRad = clamp(this.rollRad + Math.sin(this.simTime * 11.3) * trackStall * 0.8 * dt, -0.95, 0.95);
+    }
+
+    const area = lerp(0.66, 0.36, headDownFactor);
+    const cd = (0.78 - trackAmount * 0.28 + trackStall * 0.16) * (1 - headDownFactor * 0.28);
+    const cl = trackAmount * clamp(0.35 + trackAoA * 0.42, 0.1, 0.64) * (1 - trackStall * 0.75);
     const q = 0.5 * AIR_DENSITY * speed * speed * area;
 
     if (speed > 0.1) {
-      const dragDir = scale(normalize(airVel), -1);
+      const airDir = normalize(airVel);
+      const dragDir = scale(airDir, -1);
       const dragForce = scale(dragDir, q * cd);
-      const liftForce = add(scale(fwd, q * cl * 0.85), vec3(0, q * cl * 0.45, 0));
+      // Lift perpendicular to airflow in the forward-up plane
+      const liftDir = normalize(add(scale(fwd, 0.86), vec3(0, 0.50, 0)));
+      const liftForce = scale(liftDir, q * cl);
       const accel = add(scale(add(dragForce, liftForce), 1 / JUMPER_MASS_KG), vec3(0, -GRAVITY, 0));
       this.velocity = add(this.velocity, scale(accel, dt));
     } else {
@@ -390,8 +443,9 @@ export class BaseJumpSimulation {
 
     // Check deployment triggers
     if (this.rigConfig.deploymentMethod === 'static-line') {
-      // Static-line jumper tosses PC/bridle slightly off to the side on exit, and static line extracts pack almost immediately!
-      if (this.position.y <= ANTENNA_HEIGHT_M - 1.5 || this.freefallTime >= 0.48) {
+      // Static-line triggers when distance from exit anchor reaches bridle length
+      const staticDist = length(sub(this.position, this.staticLineAnchor));
+      if (staticDist >= this.rigConfig.bridleLengthM || this.freefallTime >= 0.85) {
         this.beginDeployment('LINE_STRETCH');
       }
     } else if (this.rigConfig.deploymentMethod === 'hand-held') {
@@ -437,14 +491,25 @@ export class BaseJumpSimulation {
     const fwd = this.forwardXZ(this.headingRad);
     const right = this.rightXZ(this.headingRad);
     // Throw PC out to the right and slightly forward (~115 deg from rear longitudinal body axis)
+    const relThrow = vec3(right.x * 5.0 + fwd.x * 2.3, 2.3, right.z * 5.0 + fwd.z * 2.3);
     this.pcPosition = add(
       this.position,
       vec3(right.x * 0.48 + fwd.x * 0.22, 0.92, right.z * 0.48 + fwd.z * 0.22)
     );
-    this.pcVelocity = add(
-      this.velocity,
-      vec3(right.x * 5.0 + fwd.x * 2.3, 2.3, right.z * 5.0 + fwd.z * 2.3)
-    );
+    this.pcVelocity = add(this.velocity, relThrow);
+
+    // Burble check: wake behind jumper points strictly opposite v_air
+    const airVel = sub(this.velocity, this.lastWindSample.wind);
+    const airSpd = length(airVel);
+    this.pcHesitationTimer = 0;
+    if (initialState === 'PC_PITCH' && this.rigConfig.deploymentMethod === 'boc' && airSpd > 6) {
+      const burbleDir = normalize(scale(airVel, -1));
+      const throwAlign = dot(normalize(relThrow), burbleDir);
+      const unstablePose = Math.abs(this.rollRad) > 0.42 || this.pitchRad < -1.15;
+      if (unstablePose || throwAlign > 0.65) {
+        this.pcHesitationTimer = clamp(0.55 + Math.abs(this.rollRad) * 0.7, 0.55, 1.35);
+      }
+    }
 
     // Calculate realistic off-heading based on body roll asymmetry & slider mode
     const isSliderOff = this.rigConfig.sliderConfig === 'slider-off';
@@ -489,9 +554,14 @@ export class BaseJumpSimulation {
     const lineLength = 6.2; // proportional line length for 6.5m canopy span
 
     if (this.deployState === 'PC_PITCH') {
+      if (this.pcHesitationTimer > 0) {
+        // PC caught in jumper's burble wake behind back: stays near wake until timer expires or pose levels
+        this.pcHesitationTimer = Math.max(0, this.pcHesitationTimer - dt * (Math.abs(this.rollRad) < 0.22 ? 1.8 : 1.0));
+        this.pcPosition = lerpVec3(this.pcPosition, add(this.position, vec3(0, 1.15, 0)), dt * 4);
+      }
       const burbleDuration = 0.38 / clamp(speedFactor, 0.65, 1.55);
       this.applyFreefallGravityAndDrag(dt, 1.0);
-      if (this.deployTimer >= burbleDuration) {
+      if (this.pcHesitationTimer <= 0 && this.deployTimer >= burbleDuration) {
         this.deployState = 'BRIDLE_STRETCH';
         this.deployTimer = 0;
       }
@@ -529,6 +599,15 @@ export class BaseJumpSimulation {
         this.swingPitchVel = (1.65 - this.pitchRad * 2.35) * speedKick;
         this.swingRollVel = (-this.rollRad * 3.4 - this.targetOffHeadingRad * 1.55) * speedKick;
         this.prevHorizAir = jumperAirSpeed;
+
+        // Strong body roll or large off-heading on line stretch can induce line twists
+        if (Math.abs(this.rollRad) > 0.38 || Math.abs(this.targetOffHeadingRad) > 1.15) {
+          const twistSign = this.rollRad !== 0 ? Math.sign(this.rollRad) : Math.sign(this.targetOffHeadingRad);
+          const twistMag = clamp(Math.abs(this.rollRad) * 1.8 + Math.abs(this.targetOffHeadingRad) * 0.55, 1.0, 2.5);
+          this.lineTwistAngleRad = twistSign * twistMag * Math.PI * 2;
+        } else {
+          this.lineTwistAngleRad = 0;
+        }
       }
     } else if (this.deployState === 'INFLATING') {
       // Slider-off snaps open (~0.6-0.9s); slider-up stages (~2.6-3.8s)
@@ -549,17 +628,29 @@ export class BaseJumpSimulation {
       this.offHeadingRad = lerp(0, this.targetOffHeadingRad, Math.pow(t, 0.7));
       this.canopyHeadingRad = wrapAngleRad(this.headingRad + this.offHeadingRad);
 
-      // Cells aren't fully pressurized yet -> sink settles around ~6.4 m/s before full glide kicks in
-      const targetSink = lerp(-this.velocity.y, 6.4, popCurve);
-      this.velocity.y = lerp(this.velocity.y, -Math.max(4.5, targetSink), clamp(dt * (isSliderOff ? 8.0 : 2.6), 0, 1));
-
-      // Forward drive builds as cells pressurize
+      // Force-integrated A(t), Cd(t), Cl(t) canopy inflation
       const fwd = this.forwardXZ(this.canopyHeadingRad);
-      const targetHorizSpeed = lerp(2.0, 7.7, popCurve);
-      const targetVx = fwd.x * targetHorizSpeed + this.lastWindSample.wind.x;
-      const targetVz = fwd.z * targetHorizSpeed + this.lastWindSample.wind.z;
-      this.velocity.x = lerp(this.velocity.x, targetVx, dt * (isSliderOff ? 6.0 : 3.5));
-      this.velocity.z = lerp(this.velocity.z, targetVz, dt * (isSliderOff ? 6.0 : 3.5));
+      const infAirVel = sub(this.velocity, this.canopyWindSample.wind);
+      const infSpeed = length(infAirVel);
+      const areaT = lerp(3.2, 24.7, popCurve);
+      const cdT = lerp(0.88, 0.29, popCurve);
+      const clT = popCurve * 0.64;
+      const qInf = 0.5 * AIR_DENSITY * infSpeed * infSpeed * areaT;
+      if (infSpeed > 0.1) {
+        const infDir = normalize(infAirVel);
+        const dragInf = scale(infDir, -qInf * cdT);
+        const perpInfUp = normalize({
+          x: -infDir.x * infDir.y,
+          y: Math.max(0.25, Math.sqrt(infDir.x * infDir.x + infDir.z * infDir.z)),
+          z: -infDir.z * infDir.y,
+        });
+        const liftInf = scale(perpInfUp, qInf * clT);
+        const driveInf = scale(fwd, popCurve * 260);
+        const accelInf = add(scale(add(add(dragInf, liftInf), driveInf), 1 / JUMPER_MASS_KG), vec3(0, -GRAVITY, 0));
+        this.velocity = add(this.velocity, scale(accelInf, dt));
+      } else {
+        this.velocity.y -= GRAVITY * dt;
+      }
 
       this.position = add(this.position, scale(this.velocity, dt));
 
@@ -571,7 +662,7 @@ export class BaseJumpSimulation {
       this.rollRad = totalRoll;
       this.canopyPitchRad = totalPitch;
       this.canopyRollRad = totalRoll;
-      this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
+      this.headingRad = lerpAngleRad(this.headingRad, wrapAngleRad(this.canopyHeadingRad - this.lineTwistAngleRad), dt * 6);
 
       const lineHeight = 6.4;
       this.canopyPosition = add(
@@ -646,9 +737,31 @@ export class BaseJumpSimulation {
     const frontRight = Math.max(0, -input.rightControl);
     const frontSym = (frontLeft + frontRight) * 0.5;
     const frontTurn = frontRight - frontLeft; // >0 = turn right on right front riser
+    const rearLeft = clamp(input.rearRiserLeft, 0, 1);
+    const rearRight = clamp(input.rearRiserRight, 0, 1);
+    const rearSym = (rearLeft + rearRight) * 0.5;
+    const rearTurn = rearRight - rearLeft; // >0 = turn right on right rear riser
+
+    // Line twist handling: blocks toggles while twisted; kicking A/D untwists lines
+    const hasTwist = Math.abs(this.lineTwistAngleRad) > 0.35;
+    if (hasTwist) {
+      const kickInput = Math.abs(input.moveX) > 0.05 ? input.moveX : rightBrake - leftBrake;
+      if (Math.abs(kickInput) > 0.05) {
+        const unwindStep = 5.2 * dt * Math.abs(kickInput);
+        if (Math.abs(this.lineTwistAngleRad) <= unwindStep) {
+          this.lineTwistAngleRad = 0;
+        } else {
+          this.lineTwistAngleRad -= Math.sign(this.lineTwistAngleRad) * unwindStep;
+        }
+      }
+      leftBrake = 0;
+      rightBrake = 0;
+    } else {
+      this.lineTwistAngleRad = 0;
+    }
 
     // Symmetrical flare / deep brakes (preserve differential if S + A/D braked turn is active)
-    if (input.flareControl > 0) {
+    if (!hasTwist && input.flareControl > 0) {
       if (leftBrake > rightBrake + 0.05) {
         leftBrake = Math.max(leftBrake, 0.92);
         rightBrake = Math.max(rightBrake, 0.52);
@@ -673,43 +786,47 @@ export class BaseJumpSimulation {
     );
     // Smooth release on front risers (no abrupt snap when transitioning to brakes)
     this.frontRiserDeflection = lerp(this.frontRiserDeflection, frontSym, frontSym > this.frontRiserDeflection ? dt * 6.5 : dt * 4.5);
-    this.rearRiserDeflection = 0;
+    this.rearRiserDeflection = lerp(this.rearRiserDeflection, rearSym, dt * 6.0);
 
     const symBrake = Math.min(this.leftToggleDeflection, this.rightToggleDeflection);
     const avgBrake = (this.leftToggleDeflection + this.rightToggleDeflection) * 0.5;
     const isBrakedTurn = symBrake > 0.30 && Math.abs(this.rightToggleDeflection - this.leftToggleDeflection) > 0.08;
 
-    // Progressive toggle response: light toggle pulls turn & bank gently, full pulls wind up into a spiral
+    // Progressive toggle response + front/rear riser turn authority
     const rawToggleDiff = this.rightToggleDeflection - this.leftToggleDeflection;
     const absToggleDiff = Math.abs(rawToggleDiff);
     const progressiveDiff = Math.sign(rawToggleDiff) * (absToggleDiff * 0.32 + absToggleDiff * absToggleDiff * 0.68);
     const toggleTurn = progressiveDiff * (isBrakedTurn ? 1.05 : 1.0);
     const frontRiserTurn = frontTurn * 1.65;
-    const turnInput = toggleTurn + frontRiserTurn;
+    const rearRiserTurn = rearTurn * 1.45;
+    const turnInput = toggleTurn + frontRiserTurn + rearRiserTurn;
 
     // Canopy heading & bank with smooth canopy inertia (bank lags behind turn rate as canopy accelerates)
     const maxTurnRate = 1.85; // rad/s
     const targetTurnRate = turnInput * maxTurnRate;
     this.canopyTurnRate = lerp(this.canopyTurnRate, targetTurnRate, dt * 2.1);
     this.canopyHeadingRad = wrapAngleRad(this.canopyHeadingRad - this.canopyTurnRate * dt);
-    const bankScale = isBrakedTurn ? 0.22 : frontTurn !== 0 ? 0.90 : 0.76;
-    const rollShape = frontTurn !== 0 || isBrakedTurn
+    const bankScale = isBrakedTurn ? 0.22 : frontTurn !== 0 ? 0.90 : rearTurn !== 0 ? 0.38 : 0.76;
+    const rollShape = frontTurn !== 0 || isBrakedTurn || rearTurn !== 0
       ? turnInput
       : Math.sign(rawToggleDiff) * Math.pow(absToggleDiff, 1.55);
-    const turnMomentum = isBrakedTurn ? 1.0 : clamp(Math.abs(this.canopyTurnRate) / 1.35, 0.35, 1.0);
+    const turnMomentum = isBrakedTurn || rearTurn !== 0 ? 1.0 : clamp(Math.abs(this.canopyTurnRate) / 1.35, 0.35, 1.0);
     const targetRoll = clamp(-rollShape * bankScale * turnMomentum, -0.96, 0.96);
     const rollRate = Math.abs(targetRoll) < Math.abs(this.canopyRollRad) ? 1.8 : 1.05;
     this.canopyRollRad = lerp(this.canopyRollRad, targetRoll, dt * rollRate);
 
-    // Relative airspeed vector
-    const airVel = sub(this.velocity, this.lastWindSample.wind);
+    // Relative airspeed vector at canopy
+    const airVel = sub(this.velocity, this.canopyWindSample.wind);
     const horizAir = Math.sqrt(airVel.x * airVel.x + airVel.z * airVel.z);
     const totalAirspeed = length(airVel);
 
     // Progressive deep stall physics:
-    // 1) Pure full brakes (symBrake > 0.78): stalls faster -> very high sink by ~4s
+    // 1) Pure full brakes (symBrake > 0.78) OR excessive rear-riser pull (> 0.62, earlier stall threshold)
     // 2) Sustained deep braked turn (S+A/D): initially flat, then loses airspeed & lift -> worsening sink over time
-    if (symBrake > 0.78 && (horizAir < 6.5 || symBrake > 0.88)) {
+    if (
+      (symBrake > 0.78 && (horizAir < 6.5 || symBrake > 0.88)) ||
+      (this.rearRiserDeflection > 0.62 && horizAir < 7.2)
+    ) {
       this.stallLevel = clamp(this.stallLevel + dt * 0.34, 0, 1);
     } else if (isBrakedTurn && avgBrake > 0.65 && (horizAir < 5.6 || (this.isStalled && horizAir < 6.2))) {
       this.stallLevel = clamp(this.stallLevel + dt * 0.21, 0, 0.90);
@@ -746,18 +863,31 @@ export class BaseJumpSimulation {
         ? clamp((horizAir - 8.2) / 5.5, 0, 1.2)
         : 0;
 
-    // Equilibrium Angle-of-Attack aerodynamics tuned for Apex FLiK 266 (~24.7 m², ~7.7 m/s / 28 km/h airspeed, ~3.85 m/s sink)
-    // In a 10 m/s headwind, full flight stops and drifts backward unless diving on front risers.
+    // Equilibrium Airfoil Polar (Cl, Cd vs AoA) with pendulum pitch feedback
     const glideAngleRad = Math.atan2(-airVel.y, Math.max(1.0, horizAir));
     const effectiveAoA = clamp(
-      glideAngleRad + symBrake * 0.36 * flareAuth + excessSpeed * 0.38 - this.frontRiserDeflection * 0.46 - turnDive * 0.48 - surge * 0.34,
+      glideAngleRad +
+        this.swingPitchRad * 0.42 +
+        symBrake * 0.36 * flareAuth +
+        this.rearRiserDeflection * 0.22 +
+        excessSpeed * 0.38 -
+        this.frontRiserDeflection * 0.46 -
+        turnDive * 0.48 -
+        surge * 0.34,
       -0.45,
       0.98
     );
 
     const canopyArea = 24.7;
-    let cl = clamp(0.18 + effectiveAoA * 1.08, 0.04, 1.35) * (1 - surge * 0.45);
-    let cd = 0.268 + avgBrake * 0.48 * (1 - turnDive * 0.55) - this.frontRiserDeflection * 0.08 + turnDive * 0.06;
+    let cl = clamp(0.18 + effectiveAoA * 1.08, 0.04, 1.38) * (1 - surge * 0.45);
+    const inducedDrag = cl * cl * 0.178;
+    let cd =
+      0.155 +
+      inducedDrag +
+      avgBrake * 0.48 * (1 - turnDive * 0.55) -
+      this.frontRiserDeflection * 0.08 -
+      this.rearRiserDeflection * 0.04 +
+      turnDive * 0.06;
     if (excessSpeed > 0) {
       cd *= 1 - excessSpeed * 0.32 * (1 - symBrake * 0.7);
     }
@@ -788,18 +918,9 @@ export class BaseJumpSimulation {
       z: perpUp.z * Math.cos(this.canopyRollRad) - right.z * Math.sin(this.canopyRollRad),
     });
 
-    // Early pressurization settling: first ~1.1s after opening, canopy still settles faster before full 2:1 glide
+    // Early pressurization settling + natural polar lift (no artificial steady-lift cap)
     const pressurizeFactor = clamp(0.78 + (this.canopyTime / 1.1) * 0.22, 0.78, 1.0);
-    const rawLiftMag = q * cl * pressurizeFactor;
-    const sinkArrest = clamp((-airVel.y - 0.35) / 2.0, 0, 1);
-    const swoopLiftBoost = excessSpeed * (0.42 + sinkArrest * 0.46);
-    const maxSteadyLift =
-      JUMPER_MASS_KG *
-      GRAVITY *
-      (1.0 + symBrake * 0.72 * flareAuth + swoopLiftBoost) *
-      (1.0 - turnDive * 0.36) *
-      (1.0 - surge * 0.34);
-    const liftMag = Math.min(rawLiftMag, maxSteadyLift * (1 + clamp(horizAir - 10, 0, 8) * 0.04));
+    const liftMag = q * cl * pressurizeFactor * (1.0 - turnDive * 0.28) * (1.0 - surge * 0.22);
 
     // Front-riser dive thrust, spiral dive speed buildup, brake-release surge & brake speed trim
     const trimDrive = (this.frontRiserDeflection * 1.15 - symBrake * 0.18 + turnDive * 0.95 + surge * 0.55) * (isStalled ? 0.02 : 1.0);
@@ -815,9 +936,9 @@ export class BaseJumpSimulation {
 
     this.velocity = add(this.velocity, scale(accel, dt));
 
-    // Prevent sustained upward climb (only allow brief flare/gust > 0, never sky-rocketing)
-    if (this.velocity.y > 0.6) {
-      this.velocity.y = lerp(this.velocity.y, 0.4, dt * 6);
+    // Prevent extreme sky-rocketing while allowing a realistic flare pop-up if flared high
+    if (this.velocity.y > 1.8) {
+      this.velocity.y = lerp(this.velocity.y, 1.2, dt * 5);
     }
 
     const maxV = 32;
@@ -830,7 +951,7 @@ export class BaseJumpSimulation {
     // Physical pendulum swing on the 5m lines driven by braking/surge, centrifugal turn force & turbulence
     const horizAccel = (horizAir - this.prevHorizAir) / dt;
     this.prevHorizAir = horizAir;
-    const gustTorque = Math.sin(this.simTime * 3.7) * this.lastWindSample.turbulence * 0.8;
+    const gustTorque = Math.sin(this.simTime * 3.7) * this.canopyWindSample.turbulence * 0.8;
     // Gravity restores pendulum toward vertical; braking/dive recovery & steep turns drive lively swing & backswing!
     const bankDrop = (this.prevBankMag - bankMag) / dt;
     this.prevBankMag = bankMag;
@@ -847,7 +968,7 @@ export class BaseJumpSimulation {
     this.canopyPitchRad = lerp(this.canopyPitchRad, totalPitch, dt * 6);
     this.pitchRad = this.canopyPitchRad;
     this.rollRad = totalRoll;
-    this.headingRad = lerpAngleRad(this.headingRad, this.canopyHeadingRad, dt * 6);
+    this.headingRad = lerpAngleRad(this.headingRad, wrapAngleRad(this.canopyHeadingRad - this.lineTwistAngleRad), dt * 6);
 
     const lineHeight = 6.4;
     this.canopyPosition = add(
@@ -915,32 +1036,29 @@ export class BaseJumpSimulation {
       this.pitchRad = lerp(this.pitchRad, 0, dt * 8);
       this.rollRad = lerp(this.rollRad, 0, dt * 8);
     } else {
-      // CRASHED: realistic ground bounce/skid if at ground, or stay hung up if on antenna/powerline
-      if (this.position.y < 0.8 && this.crashReason === 'GROUND') {
-        if (this.position.y <= 0 && this.velocity.y < -4.0) {
+      // CRASHED: ragdoll bounce/skid preserving impact momentum on ground, or stay hung up if on antenna/powerline
+      if (this.crashReason === 'GROUND') {
+        if (this.position.y <= 0 && this.velocity.y < -3.5) {
           // Low-restitution bounce on hard impact
-          this.velocity.y = -this.velocity.y * 0.22;
-        } else if (this.position.y > 0) {
+          this.velocity.y = -this.velocity.y * 0.24;
+        } else if (this.position.y > 0 || this.velocity.y > 0) {
           this.velocity.y -= GRAVITY * dt;
-        } else {
-          this.position.y = 0;
-          this.velocity.y = 0;
         }
-        // Skid/tumble across the steppe dirt
         this.position.x += this.velocity.x * dt;
+        this.position.y += this.velocity.y * dt;
         this.position.z += this.velocity.z * dt;
-        if (this.position.y < 0) {
+        if (this.position.y <= 0) {
           this.position.y = 0;
-          this.velocity.y = 0;
+          if (this.velocity.y < 0) this.velocity.y = 0;
         }
-        const friction = this.position.y > 0.02 ? 0.6 : 4.2;
+        const friction = this.position.y > 0.03 ? 0.4 : 4.0;
         this.velocity.x *= Math.max(0, 1 - friction * dt);
         this.velocity.z *= Math.max(0, 1 - friction * dt);
 
         const horizSpd = Math.hypot(this.velocity.x, this.velocity.z);
-        if (horizSpd > 0.5) {
-          this.pitchRad = clamp(this.pitchRad + horizSpd * 0.25 * dt, -1.6, 1.6);
-          this.rollRad = clamp(this.rollRad + horizSpd * 0.18 * dt, -1.2, 1.2);
+        if (horizSpd > 0.4) {
+          this.pitchRad += horizSpd * 0.45 * dt;
+          this.rollRad += horizSpd * 0.35 * dt;
         }
       } else {
         this.velocity = scale(this.velocity, Math.max(0, 1 - dt * 5));
@@ -1021,13 +1139,13 @@ export class BaseJumpSimulation {
         this.landingOutcome = 'CRASH';
         this.crashReason = 'GROUND';
         if (canopyOut) this.deployState = 'COLLAPSED';
-      } else if (sinkRate <= 4.2 && horizSpeed <= 7.5) {
-        // Clean stand-up / run-out landing (<= ~27 km/h horiz, <= 4.2 m/s sink)
+      } else if (sinkRate < 3.5 && horizSpeed <= 7.5) {
+        // Soft stand-up / run-out landing (< 3.5 m/s sink, <= 7.5 m/s horiz)
         this.phase = 'LANDED';
         this.landingOutcome = 'CLEAN';
         this.deployState = 'COLLAPSED';
-      } else if (sinkRate <= 6.0 && horizSpeed <= 10.5) {
-        // Realistic PLF / tumble threshold (<= ~38 km/h horiz, <= 6.0 m/s sink)
+      } else if (sinkRate < 6.5 && horizSpeed <= 10.5) {
+        // Hard landing / PLF tumble threshold (< 6.5 m/s sink, <= 10.5 m/s horiz)
         this.phase = 'LANDED';
         this.landingOutcome = 'PLF';
         this.deployState = 'COLLAPSED';
@@ -1101,6 +1219,9 @@ export class BaseJumpSimulation {
           : this.autoPitchPending
             ? clamp(this.handReachTimer / 0.14, 0, 1)
             : 0,
+      pcInBurble: this.pcHesitationTimer > 0,
+      lineTwistTurns: Math.round(Math.abs(this.lineTwistAngleRad) / (Math.PI * 2) * 10) / 10,
+      lineTwistAngleRad: this.lineTwistAngleRad,
     };
   }
 }
