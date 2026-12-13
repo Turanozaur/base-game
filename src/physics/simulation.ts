@@ -989,11 +989,11 @@ export class BaseJumpSimulation {
       }
     }
 
-    // 2. High-voltage power-line (ЛЭП) collision along corridor (255, -700) -> (5, +700)
+    // 2. High-voltage power-line (ЛЭП) collision along corridor (290, -700) -> (40, +700)
     if (this.position.y >= 11.5 && this.position.y <= 21.0) {
-      const ax = 255;
+      const ax = 290;
       const az = -700;
-      const dx = 5 - ax;
+      const dx = 40 - ax;
       const dz = 700 - az;
       const lenSq = dx * dx + dz * dz;
       const tProj = clamp(((this.position.x - ax) * dx + (this.position.z - az) * dz) / lenSq, 0, 1);
