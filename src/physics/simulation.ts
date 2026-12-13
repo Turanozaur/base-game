@@ -550,16 +550,27 @@ export class BaseJumpSimulation {
       }
     }
 
-    // Calculate realistic off-heading based on body roll asymmetry & slider mode
+    // Calculate realistic off-heading based on body roll asymmetry, slider mode & short-delay slider risk
     const isSliderOff = this.rigConfig.sliderConfig === 'slider-off';
-    const rollAsym = this.rollRad * (isSliderOff ? 2.1 : 0.7);
-    const crossWind = dot(this.lastWindSample.wind, right);
-    const randomJitter = ((Math.sin(this.simTime * 37.3) + Math.cos(this.simTime * 19.1)) * 0.5) * (isSliderOff ? 0.55 : 0.18);
-    this.targetOffHeadingRad = clamp(rollAsym + crossWind * 0.03 + randomJitter, -Math.PI * 0.95, Math.PI * 0.95);
+    this.targetOffHeadingRad = this.computeTargetOffHeading(isSliderOff, right);
     this.offHeadingRad = 0;
     this.canopyHeadingRad = this.headingRad;
     this.sliderProgress = isSliderOff ? 1 : 0;
     this.inflationProgress = 0;
+  }
+
+  private computeTargetOffHeading(isSliderOff: boolean, right: Vec3): number {
+    const shortSliderRisk =
+      !isSliderOff && !this.staticLineAttached && this.freefallTime < 4.0
+        ? clamp((4.0 - this.freefallTime) / 3.0, 0, 1)
+        : 0;
+    const bodyStraight = Math.abs(this.rollRad) < 0.08;
+    const rollScale = isSliderOff ? 2.1 : bodyStraight ? 0.45 : 0.7 + shortSliderRisk * 2.2;
+    const jitterScale = isSliderOff ? 0.55 : bodyStraight ? 0.14 : 0.18 + shortSliderRisk * 0.85;
+    const rollAsym = this.rollRad * rollScale;
+    const crossWind = dot(this.lastWindSample.wind, right);
+    const randomJitter = ((Math.sin(this.simTime * 37.3) + Math.cos(this.simTime * 19.1)) * 0.5) * jitterScale;
+    return clamp(rollAsym + crossWind * 0.03 + randomJitter, -Math.PI * 0.95, Math.PI * 0.95);
   }
 
   private stepDeploying(dt: number, input: ControlInput): void {
@@ -629,10 +640,7 @@ export class BaseJumpSimulation {
       if ((this.deployTimer >= bridleDuration && dist >= bridleMax * 0.88) || this.deployTimer >= bridleDuration * 1.4) {
         // Re-evaluate off-heading from body roll right as lines begin to stretch
         const right = this.rightXZ(this.headingRad);
-        const rollAsym = this.rollRad * (isSliderOff ? 2.1 : 0.7);
-        const crossWind = dot(this.lastWindSample.wind, right);
-        const randomJitter = ((Math.sin(this.simTime * 37.3) + Math.cos(this.simTime * 19.1)) * 0.5) * (isSliderOff ? 0.55 : 0.18);
-        this.targetOffHeadingRad = clamp(rollAsym + crossWind * 0.03 + randomJitter, -Math.PI * 0.95, Math.PI * 0.95);
+        this.targetOffHeadingRad = this.computeTargetOffHeading(isSliderOff, right);
         this.deployState = 'LINE_STRETCH';
         this.deployTimer = 0;
       }
@@ -659,8 +667,12 @@ export class BaseJumpSimulation {
         this.swingRollVel = (-this.rollRad * 3.4 - this.targetOffHeadingRad * 1.55) * speedKick;
         this.prevHorizAir = jumperAirSpeed;
 
-        // Line twists only occur on slider-up openings with strong body roll or large off-heading
-        if (!isSliderOff && (Math.abs(this.rollRad) > 0.38 || Math.abs(this.targetOffHeadingRad) > 1.15)) {
+        // Line twists on slider-up openings: much higher risk on <4s delays unless body is perfectly straight
+        const bodyStraight = Math.abs(this.rollRad) < 0.08;
+        const shortDelaySlider = !isSliderOff && !this.staticLineAttached && this.freefallTime < 4.0;
+        const twistRollThresh = shortDelaySlider ? 0.14 : 0.38;
+        const twistOffThresh = shortDelaySlider ? 0.72 : 1.15;
+        if (!isSliderOff && !bodyStraight && (Math.abs(this.rollRad) > twistRollThresh || Math.abs(this.targetOffHeadingRad) > twistOffThresh)) {
           const twistSign = this.rollRad !== 0 ? Math.sign(this.rollRad) : Math.sign(this.targetOffHeadingRad);
           const twistMag = clamp(Math.abs(this.rollRad) * 1.8 + Math.abs(this.targetOffHeadingRad) * 0.55, 1.0, 2.5);
           this.lineTwistAngleRad = twistSign * twistMag * Math.PI * 2;
@@ -670,10 +682,10 @@ export class BaseJumpSimulation {
       }
     } else if (this.deployState === 'INFLATING') {
       // Slider-off snaps open (~0.6-0.9s); slider-up depends on airspeed:
-      // ~1.5-2.0s on good freefall speed, ~2.0-2.5s on static-line / low speed
+      // ~2.5-3.0s on static-line/low speed, ~2.0-2.5s medium, ~1.5s at 6-7s terminal speed
       const inflateDuration = isSliderOff
         ? 0.72 / clamp(speedFactor, 0.7, 1.45)
-        : 1.55 / clamp(speedFactor, 0.65, 1.05);
+        : 1.85 / clamp(speedFactor, 0.68, 1.25);
       const t = clamp(this.deployTimer / inflateDuration, 0, 1);
       const popCurve = isSliderOff ? 1 - Math.pow(1 - t, 2.6) : Math.pow(t, 1.45);
       this.inflationProgress = popCurve;
