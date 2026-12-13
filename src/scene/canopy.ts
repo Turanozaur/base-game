@@ -267,18 +267,26 @@ export class CanopyVisual {
 
     this.canopyGroup.scale.set(spanScale, heightScale, chordScale);
 
-    // Keep tail-pocket pouch constant real-world size (~44x12x34 cm on open canopy, ~44x24x36 cm packed)
+    // Keep tail-pocket pouch flush under the center-cell trailing edge and curl it down with brakes
+    // so it never pokes through the upper skin!
     const isLineStretch = snapshot.deployState === 'LINE_STRETCH';
     this.tailPocketMesh.visible = snapshot.deployState !== 'COLLAPSED';
     if (this.tailPocketMesh.visible) {
       const tpW = 0.44;
-      const tpH = isLineStretch ? 0.24 : 0.12;
+      const tpH = isLineStretch ? 0.24 : 0.065;
       const tpD = isLineStretch ? 0.36 : 0.34;
+      const baseTpZ = CHORD * 0.5 - 0.03 - tpD * 0.5;
+      const avgToggleDefl = isLineStretch
+        ? 0
+        : (snapshot.leftToggleDeflection + snapshot.rightToggleDeflection) * 0.5;
+      const tpU = Math.max(0, (baseTpZ - 0.78) / (CHORD * 0.5 - 0.78));
+      const tpCurl = Math.pow(tpU, 2.35);
       this.tailPocketMesh.position.set(
         0,
-        isLineStretch ? -0.14 : -0.08,
-        CHORD * 0.5 - 0.03 - tpD * 0.5
+        (isLineStretch ? -0.14 : -0.095) - tpCurl * avgToggleDefl * 0.74,
+        baseTpZ - tpCurl * avgToggleDefl * 0.14
       );
+      this.tailPocketMesh.rotation.x = isLineStretch ? 0 : avgToggleDefl * 0.72;
       this.tailPocketMesh.scale.set(
         tpW / Math.max(0.05, spanScale),
         tpH / Math.max(0.05, heightScale),
