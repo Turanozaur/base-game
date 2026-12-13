@@ -392,8 +392,13 @@ export class BaseJumpSimulation {
       minPitch,
       maxPitch
     );
-    this.rollRad = clamp(lerp(this.rollRad, -input.moveX * 0.65 * airAuthority, dt * 4.5), -0.85, 0.85);
-    this.headingRad = wrapAngleRad(this.headingRad - input.moveX * 1.15 * airAuthority * dt);
+    // Left/Right input tilts (banks) the body in freefall; heading only begins to carve after ~1.5s
+    // and scales up with airspeed.
+    const targetRoll = -input.moveX * 0.65 * clamp(0.45 + airAuthority * 0.55, 0.45, 1.0);
+    this.rollRad = clamp(lerp(this.rollRad, targetRoll, dt * 4.2), -0.78, 0.78);
+    const turnDelayGate = clamp((this.freefallTime - 1.5) / 1.5, 0, 1);
+    const speedTurnScale = clamp((speed - 12.0) / 26.0, 0, 1);
+    this.headingRad = wrapAngleRad(this.headingRad + this.rollRad * 1.25 * turnDelayGate * speedTurnScale * dt);
 
     // Realistic AoA-driven freefall aerodynamics:
     // - Belly-to-earth (arch): A=0.66 m², Cd~0.78 -> ~52-55 m/s terminal
@@ -404,7 +409,10 @@ export class BaseJumpSimulation {
     const headDownFactor = clamp((-this.pitchRad - 1.15) / 1.0, 0, 1);
     const trackAmount = clamp((-this.pitchRad - 0.25) / 0.72, 0, 1) * (1 - headDownFactor * 0.78);
     const trackAoA = clamp(airDiveAngle - (-this.pitchRad * 0.58), -0.45, 1.35);
-    const trackStall = clamp((Math.abs(this.rollRad) - 0.48) / 0.35 + Math.max(0, -this.pitchRad - 1.35) * 0.9, 0, 1);
+    const trackStall =
+      trackAmount > 0.35
+        ? clamp((Math.abs(this.rollRad) - 0.62) / 0.35 + Math.max(0, -this.pitchRad - 1.45) * 0.9, 0, 1)
+        : 0;
     if (trackStall > 0.15 && speed > 10) {
       // Unstable excessive AoA / bank induces tumble wobble
       this.rollRad = clamp(this.rollRad + Math.sin(this.simTime * 11.3) * trackStall * 0.8 * dt, -0.95, 0.95);
