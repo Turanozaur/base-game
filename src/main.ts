@@ -4,8 +4,10 @@ import { SoundEngine } from './audio';
 import { BaseJumpSimulation } from './physics';
 import { WorldScene } from './scene';
 import { GameHud, InputManager } from './ui';
+import { initAnalytics } from './analytics';
 
 async function bootstrap() {
+  initAnalytics();
   // Initialize Rapier WASM (used for terrain/tower colliders and ragdoll expansion)
   await RAPIER.init();
 
