@@ -265,21 +265,24 @@ export class SoundEngine {
     const airSpeed = length(snapshot.airVelocity);
     const normSpeed = clamp(airSpeed / 55, 0, 1);
     const isGrounded = snapshot.phase === 'LANDED' || snapshot.phase === 'CRASHED';
+    const isOnExit = snapshot.phase === 'PLATFORM';
 
     const underCanopy =
       snapshot.phase === 'CANOPY' ||
       snapshot.deployState === 'LINE_STRETCH' ||
       snapshot.deployState === 'INFLATING';
 
-    // 1. Wind Bed: crisp white bandpass + warm subtle brown low-end; calmer/warmer under canopy
-    const lowTargetGain = isGrounded
-      ? clamp(length(snapshot.windAtJumper) * 0.005, 0.008, 0.04)
-      : (0.012 + Math.pow(normSpeed, 1.75) * 0.14) * (underCanopy ? 0.65 : 1.0);
+    // 1. Wind Bed: quiet on exit platform/ground (near-zero in calm wind), crisp airflow in flight
+    const lowTargetGain =
+      isGrounded || isOnExit
+        ? clamp(airSpeed * 0.0035, 0.001, 0.045)
+        : (0.010 + Math.pow(normSpeed, 1.75) * 0.14) * (underCanopy ? 0.65 : 1.0);
     const lowTargetFreq = 160 + Math.pow(normSpeed, 1.0) * (underCanopy ? 520 : 950) + snapshot.turbulenceLevel * 120;
 
-    const highTargetGain = isGrounded
-      ? 0.004
-      : (0.018 + Math.pow(normSpeed, 1.55) * 0.30) * (underCanopy ? 0.68 : 1.0);
+    const highTargetGain =
+      isGrounded || isOnExit
+        ? clamp(airSpeed * 0.0018, 0.0005, 0.022)
+        : (0.014 + Math.pow(normSpeed, 1.55) * 0.30) * (underCanopy ? 0.68 : 1.0);
     const highTargetFreq = 220 + normSpeed * (underCanopy ? 780 : 1250) + snapshot.turbulenceLevel * 180;
 
     this.windLowGain.gain.setTargetAtTime(lowTargetGain, now, 0.07);
@@ -313,9 +316,9 @@ export class SoundEngine {
         // Subtle nylon bridle unspool
         this.playOneShotBurst(820, 1.4, 0.14, 0.03);
       } else if (snapshot.deployState === 'INFLATING') {
-        // Exact prod-style crisp opening snap / fabric crack
-        this.playOneShotBurst(isSliderOff ? 480 : 340, 0.9, isSliderOff ? 0.32 : 0.55, isSliderOff ? 0.36 : 0.22);
-        this.playOneShotBurst(isSliderOff ? 115 : 85, 1.0, 0.24, isSliderOff ? 0.32 : 0.18, true);
+        // Tight, punchy opening snap without lingering decay tail
+        this.playOneShotBurst(isSliderOff ? 480 : 340, 0.9, isSliderOff ? 0.16 : 0.26, isSliderOff ? 0.34 : 0.20);
+        this.playOneShotBurst(isSliderOff ? 110 : 85, 1.0, 0.16, isSliderOff ? 0.30 : 0.18, true);
       }
       this.lastDeployState = snapshot.deployState;
     }
@@ -323,9 +326,9 @@ export class SoundEngine {
     if (snapshot.phase !== this.lastPhase) {
       if (snapshot.phase === 'LANDED') {
         if (snapshot.landingOutcome === 'CLEAN') {
-          // Soft grass/dirt step + brush
-          this.playOneShotBurst(520, 0.9, 0.16, 0.12);
-          this.playOneShotBurst(90, 1.0, 0.14, 0.14, true);
+          // Subtle, low muffled grass step
+          this.playOneShotBurst(62, 1.0, 0.10, 0.06, true, true);
+          this.playOneShotBurst(140, 0.65, 0.14, 0.05, false, true);
         } else {
           // PLF heavier muffled thud + low dirt roll
           this.playOneShotBurst(72, 1.0, 0.24, 0.30, true, true);
