@@ -116,7 +116,7 @@ export class WorldScene {
     }
 
     // Update canopy & jumper
-    this.canopy.update(snapshot, showSlider);
+    this.canopy.update(snapshot, showSlider, timeSec);
     const apexWorld = this.canopy.getApexWorldPosition();
     this.jumper.update(snapshot, apexWorld, timeSec, isBocMode);
 
@@ -136,6 +136,16 @@ export class WorldScene {
             : 6.8) * distScale;
 
     this.camDist = lerp(this.camDist, targetDist, dt * 4);
+
+    // Dynamic FOV from relative airspeed (+up to 9 deg at terminal / spiral)
+    const baseFov = isLandscapePhone ? 53 : 62;
+    const airSpd = Math.hypot(snapshot.airVelocity.x, snapshot.airVelocity.y, snapshot.airVelocity.z);
+    const fovBoost = clamp((airSpd - 8) / 46, 0, 1) * 9.0;
+    const nextFov = lerp(this.camera.fov, baseFov + fovBoost, clamp(dt * 4, 0, 1));
+    if (Math.abs(nextFov - this.camera.fov) > 0.02) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
 
     // GTA-style auto-follow: if user isn't actively dragging, smoothly swing behind moving/flying character
     this.orbitIdleTimer += dt;
@@ -209,17 +219,24 @@ export class WorldScene {
     );
     this.camPos.lerp(desiredPos, clamp(dt * (openingShock > 0.08 ? 22 : 14), 0, 1));
 
+    const rotorAmp =
+      snapshot.turbulenceLevel > 0.32 && (snapshot.phase === 'CANOPY' || snapshot.phase === 'FREEFALL')
+        ? (snapshot.turbulenceLevel - 0.32) * 0.22
+        : 0;
+    const rotorShakeX = Math.sin(timeSec * 21) * rotorAmp;
+    const rotorShakeY = Math.cos(timeSec * 17) * rotorAmp * 0.7;
+
     // When looking upward from the ground, tilt lookAt upward instead of stopping at ground level
     const lookTarget = this.camTarget.clone();
-    lookTarget.y += shockDropY * 0.35;
-    lookTarget.x += shockJitterX * 0.45;
+    lookTarget.y += (shockDropY + rotorShakeY) * 0.35;
+    lookTarget.x += (shockJitterX + rotorShakeX) * 0.45;
     if (rawPosY < 0.42) {
       lookTarget.y += (0.42 - rawPosY) * 1.45;
     }
 
     this.camera.position.set(
-      this.camPos.x + shockJitterX,
-      Math.max(0.35, this.camPos.y + shockDropY),
+      this.camPos.x + shockJitterX + rotorShakeX,
+      Math.max(0.35, this.camPos.y + shockDropY + rotorShakeY),
       this.camPos.z
     );
     this.camera.lookAt(lookTarget);

@@ -2,9 +2,28 @@ import { clamp, length, type DeployState, type FlightPhase, type PhysicsSnapshot
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
-  private windGain: GainNode | null = null;
-  private windFilter: BiquadFilterNode | null = null;
+  private masterGain: GainNode | null = null;
+
+  // Wind Bed: Brown/Pink lowpass + White bandpass
+  private windLowGain: GainNode | null = null;
+  private windLowFilter: BiquadFilterNode | null = null;
+  private windHighGain: GainNode | null = null;
+  private windHighFilter: BiquadFilterNode | null = null;
+
+  // Body / Suit Flutter (>25 m/s)
+  private flutterGain: GainNode | null = null;
+  private flutterLfo: OscillatorNode | null = null;
+
+  // Canopy & Line Whistle (1.2-3.5 kHz, driven by canopyAirspeed & gForce)
+  private whistleGain: GainNode | null = null;
+  private whistleFilter: BiquadFilterNode | null = null;
+
+  // Toggle / Stall Luffing Buffet (4-8 Hz LFO)
+  private buffetGain: GainNode | null = null;
+  private buffetLfo: OscillatorNode | null = null;
+
   private noiseBuffer: AudioBuffer | null = null;
+  private brownBuffer: AudioBuffer | null = null;
 
   private lastDeployState: DeployState = 'PACKED';
   private lastPhase: FlightPhase = 'PLATFORM';
@@ -12,8 +31,8 @@ export class SoundEngine {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.windGain && this.ctx) {
-      this.windGain.gain.setTargetAtTime(muted ? 0 : 0.025, this.ctx.currentTime, 0.04);
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(muted ? 0 : 1, this.ctx.currentTime, 0.04);
     }
   }
 
@@ -26,7 +45,6 @@ export class SoundEngine {
   }
 
   public initOnGesture(): void {
-    // iOS 16.4+/17/18 Safari: allow Web Audio playback even when hardware Silent switch is enabled
     try {
       const nav = navigator as unknown as { audioSession?: { type: string } };
       if (nav.audioSession && nav.audioSession.type !== 'playback') {
@@ -43,7 +61,8 @@ export class SoundEngine {
       return;
     }
 
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     this.ctx = new AudioCtx();
@@ -51,7 +70,6 @@ export class SoundEngine {
       void this.ctx.resume();
     }
 
-    // iOS Safari unlock: play a 1-sample silent buffer synchronously inside the user gesture
     try {
       const unlockBuf = this.ctx.createBuffer(1, 1, 22050);
       const unlockSrc = this.ctx.createBufferSource();
@@ -62,35 +80,124 @@ export class SoundEngine {
       // ignore
     }
 
-    // 2-second looping white noise buffer
+    this.masterGain = this.ctx.createGain();
+    this.masterGain.gain.value = this.muted ? 0 : 1;
+    this.masterGain.connect(this.ctx.destination);
+
+    // 2-second white noise & pink/brown noise buffers
     const sampleRate = this.ctx.sampleRate;
     const len = sampleRate * 2;
     this.noiseBuffer = this.ctx.createBuffer(1, len, sampleRate);
-    const data = this.noiseBuffer.getChannelData(0);
+    this.brownBuffer = this.ctx.createBuffer(1, len, sampleRate);
+    const whiteData = this.noiseBuffer.getChannelData(0);
+    const brownData = this.brownBuffer.getChannelData(0);
+    let lastOut = 0;
     for (let i = 0; i < len; i++) {
-      data[i] = Math.random() * 2 - 1;
+      const w = Math.random() * 2 - 1;
+      whiteData[i] = w;
+      lastOut = (lastOut + 0.045 * w) / 1.045;
+      brownData[i] = clamp(lastOut * 3.4, -1, 1);
     }
 
-    const noiseSrc = this.ctx.createBufferSource();
-    noiseSrc.buffer = this.noiseBuffer;
-    noiseSrc.loop = true;
+    // 1. Lowpass Brown/Pink Wind Bed (120 Hz -> 2400 Hz)
+    const brownSrc = this.ctx.createBufferSource();
+    brownSrc.buffer = this.brownBuffer;
+    brownSrc.loop = true;
+    this.windLowFilter = this.ctx.createBiquadFilter();
+    this.windLowFilter.type = 'lowpass';
+    this.windLowFilter.frequency.value = 140;
+    this.windLowFilter.Q.value = 0.7;
+    this.windLowGain = this.ctx.createGain();
+    this.windLowGain.gain.value = 0.015;
+    brownSrc.connect(this.windLowFilter);
+    this.windLowFilter.connect(this.windLowGain);
+    this.windLowGain.connect(this.masterGain);
+    brownSrc.start();
 
-    this.windFilter = this.ctx.createBiquadFilter();
-    this.windFilter.type = 'bandpass';
-    this.windFilter.frequency.value = 280;
-    this.windFilter.Q.value = 0.85;
+    // 2. High-speed White Noise Bandpass Bed
+    const whiteSrc = this.ctx.createBufferSource();
+    whiteSrc.buffer = this.noiseBuffer;
+    whiteSrc.loop = true;
+    this.windHighFilter = this.ctx.createBiquadFilter();
+    this.windHighFilter.type = 'bandpass';
+    this.windHighFilter.frequency.value = 320;
+    this.windHighFilter.Q.value = 0.75;
+    this.windHighGain = this.ctx.createGain();
+    this.windHighGain.gain.value = 0.01;
+    whiteSrc.connect(this.windHighFilter);
+    this.windHighFilter.connect(this.windHighGain);
+    this.windHighGain.connect(this.masterGain);
+    whiteSrc.start();
 
-    this.windGain = this.ctx.createGain();
-    this.windGain.gain.value = 0.02;
+    // 3. Body / Suit Flutter (high-Q bandpass modulated by 6-14 Hz LFO)
+    const flutterSrc = this.ctx.createBufferSource();
+    flutterSrc.buffer = this.noiseBuffer;
+    flutterSrc.loop = true;
+    const flutterFilter = this.ctx.createBiquadFilter();
+    flutterFilter.type = 'bandpass';
+    flutterFilter.frequency.value = 340;
+    flutterFilter.Q.value = 5.2;
+    this.flutterGain = this.ctx.createGain();
+    this.flutterGain.gain.value = 0;
 
-    noiseSrc.connect(this.windFilter);
-    this.windFilter.connect(this.windGain);
-    this.windGain.connect(this.ctx.destination);
-    noiseSrc.start();
+    this.flutterLfo = this.ctx.createOscillator();
+    this.flutterLfo.frequency.value = 8;
+    const flutterLfoGain = this.ctx.createGain();
+    flutterLfoGain.gain.value = 130;
+    this.flutterLfo.connect(flutterLfoGain);
+    flutterLfoGain.connect(flutterFilter.frequency);
+    this.flutterLfo.start();
+
+    flutterSrc.connect(flutterFilter);
+    flutterFilter.connect(this.flutterGain);
+    this.flutterGain.connect(this.masterGain);
+    flutterSrc.start();
+
+    // 4. Canopy & Line Whistle (1.2 - 3.5 kHz)
+    const whistleSrc = this.ctx.createBufferSource();
+    whistleSrc.buffer = this.noiseBuffer;
+    whistleSrc.loop = true;
+    this.whistleFilter = this.ctx.createBiquadFilter();
+    this.whistleFilter.type = 'bandpass';
+    this.whistleFilter.frequency.value = 1400;
+    this.whistleFilter.Q.value = 2.8;
+    this.whistleGain = this.ctx.createGain();
+    this.whistleGain.gain.value = 0;
+    whistleSrc.connect(this.whistleFilter);
+    this.whistleFilter.connect(this.whistleGain);
+    this.whistleGain.connect(this.masterGain);
+    whistleSrc.start();
+
+    // 5. Stall / Toggle Luffing Buffet (4-8 Hz LFO)
+    const buffetSrc = this.ctx.createBufferSource();
+    buffetSrc.buffer = this.brownBuffer;
+    buffetSrc.loop = true;
+    const buffetFilter = this.ctx.createBiquadFilter();
+    buffetFilter.type = 'bandpass';
+    buffetFilter.frequency.value = 165;
+    buffetFilter.Q.value = 1.6;
+    this.buffetGain = this.ctx.createGain();
+    this.buffetGain.gain.value = 0;
+
+    const buffetMod = this.ctx.createGain();
+    buffetMod.gain.value = 0.12;
+    this.buffetLfo = this.ctx.createOscillator();
+    this.buffetLfo.frequency.value = 5.5;
+    const buffetLfoAmp = this.ctx.createGain();
+    buffetLfoAmp.gain.value = 0.08;
+    this.buffetLfo.connect(buffetLfoAmp);
+    buffetLfoAmp.connect(buffetMod.gain);
+    this.buffetLfo.start();
+
+    buffetSrc.connect(buffetFilter);
+    buffetFilter.connect(buffetMod);
+    buffetMod.connect(this.buffetGain);
+    this.buffetGain.connect(this.masterGain);
+    buffetSrc.start();
   }
 
   private playOneShotBurst(freqHz: number, q: number, durationSec: number, gainPeak: number, isThump = false): void {
-    if (this.muted || !this.ctx || !this.noiseBuffer || this.ctx.state !== 'running') return;
+    if (this.muted || !this.ctx || !this.noiseBuffer || !this.masterGain || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
 
     if (isThump) {
@@ -102,7 +209,7 @@ export class SoundEngine {
       g.gain.setValueAtTime(gainPeak, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
       osc.connect(g);
-      g.connect(this.ctx.destination);
+      g.connect(this.masterGain);
       osc.start(now);
       osc.stop(now + durationSec);
       return;
@@ -117,18 +224,31 @@ export class SoundEngine {
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(gainPeak, now + 0.025);
+    g.gain.linearRampToValueAtTime(gainPeak, now + Math.min(0.06, durationSec * 0.18));
     g.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
 
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this.masterGain);
     src.start(now);
     src.stop(now + durationSec);
   }
 
   public update(snapshot: PhysicsSnapshot, isSliderOff: boolean): void {
-    if (!this.ctx || !this.windGain || !this.windFilter || this.ctx.state !== 'running') {
+    if (
+      !this.ctx ||
+      !this.windLowGain ||
+      !this.windLowFilter ||
+      !this.windHighGain ||
+      !this.windHighFilter ||
+      !this.flutterGain ||
+      !this.flutterLfo ||
+      !this.whistleGain ||
+      !this.whistleFilter ||
+      !this.buffetGain ||
+      !this.buffetLfo ||
+      this.ctx.state !== 'running'
+    ) {
       this.lastDeployState = snapshot.deployState;
       this.lastPhase = snapshot.phase;
       return;
@@ -136,47 +256,87 @@ export class SoundEngine {
 
     const now = this.ctx.currentTime;
     const airSpeed = length(snapshot.airVelocity);
+    const normSpeed = clamp(airSpeed / 55, 0, 1);
+    const isGrounded = snapshot.phase === 'LANDED' || snapshot.phase === 'CRASHED';
 
-    // Continuous wind pitch & volume driven by relative airspeed
-    const normSpeed = clamp(airSpeed / 45, 0, 1);
-    const targetGain = this.muted
-      ? 0
-      : snapshot.phase === 'LANDED' || snapshot.phase === 'CRASHED'
-        ? clamp(length(snapshot.windAtJumper) * 0.006, 0.01, 0.05)
-        : 0.025 + Math.pow(normSpeed, 1.35) * 0.34;
-    const targetFreq = 220 + normSpeed * 1150 + snapshot.turbulenceLevel * 180;
+    // 1. Wind Bed: quadratic gain & 120..2400 Hz cutoff from relative |v_air|
+    const lowTargetGain = isGrounded
+      ? clamp(length(snapshot.windAtJumper) * 0.006, 0.01, 0.05)
+      : 0.02 + Math.pow(normSpeed, 1.85) * 0.42;
+    const lowTargetFreq = 120 + Math.pow(normSpeed, 1.1) * 2280 + snapshot.turbulenceLevel * 220;
 
-    this.windGain.gain.setTargetAtTime(targetGain, now, 0.08);
-    this.windFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
+    const highTargetGain = isGrounded ? 0.004 : 0.006 + Math.pow(normSpeed, 2.0) * 0.24;
+    const highTargetFreq = 260 + normSpeed * 1950 + snapshot.turbulenceLevel * 240;
 
-    // Deployment & landing SFX triggers
+    this.windLowGain.gain.setTargetAtTime(lowTargetGain, now, 0.07);
+    this.windLowFilter.frequency.setTargetAtTime(lowTargetFreq, now, 0.07);
+    this.windHighGain.gain.setTargetAtTime(highTargetGain, now, 0.07);
+    this.windHighFilter.frequency.setTargetAtTime(highTargetFreq, now, 0.07);
+
+    // 2. Suit / Body Flutter when |v_air| > 25 m/s
+    const flutterAmount = !isGrounded && airSpeed > 25 ? clamp((airSpeed - 25) / 28, 0, 1) : 0;
+    this.flutterGain.gain.setTargetAtTime(flutterAmount * 0.11, now, 0.08);
+    this.flutterLfo.frequency.setTargetAtTime(6 + flutterAmount * 8, now, 0.1);
+
+    // 3. Canopy & Line Whistle (1.2-3.5 kHz) driven by canopyAirspeed & gForce
+    const underCanopy =
+      snapshot.phase === 'CANOPY' ||
+      snapshot.deployState === 'LINE_STRETCH' ||
+      snapshot.deployState === 'INFLATING';
+    const canopySpdNorm = clamp((snapshot.canopyAirspeedMs - 4) / 14, 0, 1);
+    const gBoost = clamp((snapshot.gForce - 1.0) / 1.5, 0, 1);
+    const whistleAmt = underCanopy ? clamp(canopySpdNorm * 0.65 + gBoost * 0.55, 0, 1) : 0;
+    this.whistleGain.gain.setTargetAtTime(whistleAmt * 0.055, now, 0.07);
+    this.whistleFilter.frequency.setTargetAtTime(1250 + canopySpdNorm * 1400 + gBoost * 850, now, 0.07);
+
+    // 4. Stall / Toggle Luffing Buffet (4-8 Hz)
+    const stallAudio =
+      snapshot.phase === 'CANOPY'
+        ? snapshot.isStalled
+          ? 0.9
+          : snapshot.stallWarning || snapshot.aoaRatio > 0.88
+            ? 0.45
+            : 0
+        : 0;
+    this.buffetGain.gain.setTargetAtTime(stallAudio * 0.55, now, 0.07);
+    this.buffetLfo.frequency.setTargetAtTime(4.5 + stallAudio * 3.5, now, 0.1);
+
+    // 5. Deployment & Landing Foley
     if (snapshot.deployState !== this.lastDeployState) {
       if (snapshot.deployState === 'PC_PITCH') {
-        this.playOneShotBurst(650, 1.2, 0.18, 0.14);
+        this.playOneShotBurst(680, 1.3, 0.16, 0.15);
+      } else if (snapshot.deployState === 'BRIDLE_STRETCH') {
+        this.playOneShotBurst(850, 1.5, 0.28, 0.09);
       } else if (snapshot.deployState === 'INFLATING') {
-        // Opening snap / fabric crack!
-        this.playOneShotBurst(isSliderOff ? 480 : 340, 0.9, isSliderOff ? 0.32 : 0.55, isSliderOff ? 0.36 : 0.22);
-        this.playOneShotBurst(isSliderOff ? 115 : 85, 1.0, 0.24, isSliderOff ? 0.32 : 0.18, true);
+        // Layered snivel rustle + speed-scaled bottom-skin pressurization pop
+        const speedScale = clamp(airSpeed / 26, 0.35, 1.35);
+        const snivelDur = isSliderOff ? 0.62 : 2.6;
+        this.playOneShotBurst(isSliderOff ? 520 : 340, 0.85, snivelDur, isSliderOff ? 0.32 : 0.20);
+        this.playOneShotBurst(isSliderOff ? 120 : 82, 1.0, isSliderOff ? 0.24 : 0.38, (isSliderOff ? 0.34 : 0.18) * speedScale, true);
       }
       this.lastDeployState = snapshot.deployState;
     }
 
     if (snapshot.phase !== this.lastPhase) {
       if (snapshot.phase === 'LANDED') {
-        this.playOneShotBurst(95, 1.0, 0.18, snapshot.landingOutcome === 'PLF' ? 0.28 : 0.15, true);
+        if (snapshot.landingOutcome === 'CLEAN') {
+          // Soft grass/dirt step + brush
+          this.playOneShotBurst(520, 0.9, 0.16, 0.12);
+          this.playOneShotBurst(90, 1.0, 0.14, 0.14, true);
+        } else {
+          // PLF heavier thud + roll
+          this.playOneShotBurst(95, 1.0, 0.22, 0.28, true);
+          this.playOneShotBurst(360, 0.8, 0.24, 0.18);
+        }
       } else if (snapshot.phase === 'CRASHED') {
         if (snapshot.crashReason === 'POWERLINE') {
           this.playOneShotBurst(120, 1.5, 0.55, 0.45, true);
           this.playOneShotBurst(1800, 4.0, 0.45, 0.35);
         } else {
-          // Layered realistic heavy ground/tower impact scaled by impact speed
           const impactIntensity = clamp(length(snapshot.velocity) / 42, 0.35, 1.0);
-          // 1. Deep sub-bass earth thud
           this.playOneShotBurst(95, 1.0, 0.48, 0.55 * impactIntensity, true);
-          // 2. Dirt/grass crunch & body impact burst
           this.playOneShotBurst(420, 0.7, 0.32, 0.42 * impactIntensity);
           this.playOneShotBurst(1600, 1.2, 0.2, 0.24 * impactIntensity);
-          // 3. Secondary bounce/skid thud for high-speed impacts
           if (impactIntensity > 0.45 && this.ctx) {
             setTimeout(() => {
               this.playOneShotBurst(65, 1.0, 0.28, 0.28 * impactIntensity, true);

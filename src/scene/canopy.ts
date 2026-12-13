@@ -86,11 +86,11 @@ function createTailPocketGeometry(): THREE.BufferGeometry {
     return 0.01;
   };
 
-  // Flat black patch sewn onto the upper skin of the center cell (~4cm ahead of trailing edge)
-  const tpW = 0.46;
-  const tpD = 0.38;
+  // Flat black patch sewn onto the upper skin of the center cell (~3.5cm ahead of trailing edge)
+  const tpW = 0.40;
+  const tpD = 0.24;
   const centerZ = halfC - 0.035 - tpD * 0.5;
-  const geo = new THREE.PlaneGeometry(tpW, tpD, 4, 8);
+  const geo = new THREE.PlaneGeometry(tpW, tpD, 4, 6);
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, 0, centerZ);
 
@@ -248,7 +248,7 @@ export class CanopyVisual {
     return apex;
   }
 
-  public update(snapshot: PhysicsSnapshot, showSlider: boolean): void {
+  public update(snapshot: PhysicsSnapshot, showSlider: boolean, timeSec = 0): void {
     const active =
       !snapshot.canopyPacked &&
       (snapshot.deployState === 'LINE_STRETCH' ||
@@ -351,15 +351,36 @@ export class CanopyVisual {
       const posAttr = cell.geometry.attributes.position as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
       const baseArr = this.cellBasePositions[i];
+      const stallFlutter = snapshot.isStalled
+        ? 0.095
+        : snapshot.stallWarning || snapshot.aoaRatio > 0.85
+          ? 0.045
+          : clamp(snapshot.canopyAirspeedMs / 18, 0, 1) * 0.012;
+      const noseTuck = dist <= 2 ? snapshot.frontRiserDeflection * (1 - dist * 0.25) : 0;
+
       for (let v = 0; v < posAttr.count; v++) {
         const idx = v * 3;
         const bz = baseArr[idx + 2];
         const by = baseArr[idx + 1];
-        if (bz > 0.78 && toggleDefl > 0.005) {
-          const u = (bz - 0.78) / (CHORD * 0.5 - 0.78);
-          const curl = Math.pow(u, 2.35);
-          arr[idx + 1] = by - curl * toggleDefl * 0.74;
-          arr[idx + 2] = bz - curl * toggleDefl * 0.14; // tight fabric curl slightly forward as it pulls down
+        if (bz > 0.78) {
+          const r = bz - 0.78;
+          const u = r / (CHORD * 0.5 - 0.78);
+          const flutter =
+            snapshot.deployState === 'OPEN'
+              ? Math.sin(timeSec * (snapshot.isStalled ? 24 : 15) + i * 1.4 + bz * 3) * stallFlutter * u
+              : 0;
+          if (toggleDefl > 0.005) {
+            const theta = Math.pow(u, 1.45) * toggleDefl * 1.05;
+            arr[idx + 1] = by - r * Math.sin(theta) * 0.82 + flutter;
+            arr[idx + 2] = 0.78 + r * Math.cos(theta);
+          } else {
+            arr[idx + 1] = by + flutter;
+            arr[idx + 2] = bz;
+          }
+        } else if (bz < -0.95 && noseTuck > 0.01) {
+          const tuckU = (-0.95 - bz) / (CHORD * 0.5 - 0.95);
+          arr[idx + 1] = by - tuckU * tuckU * noseTuck * 0.22;
+          arr[idx + 2] = bz;
         } else {
           arr[idx + 1] = by;
           arr[idx + 2] = bz;
@@ -367,7 +388,7 @@ export class CanopyVisual {
       }
       posAttr.needsUpdate = true;
 
-      // Deform the sewn-on tail-pocket patch identically with the center cell's upper skin curl
+      // Deform the sewn-on tail-pocket patch identically with the center cell's arc-preserving curl
       if (i === 3) {
         const tpAttr = this.tailPocketMesh.geometry.attributes.position as THREE.BufferAttribute;
         const tpArr = tpAttr.array as Float32Array;
@@ -376,10 +397,11 @@ export class CanopyVisual {
           const bz = this.tailPocketBasePositions[idx + 2];
           const by = this.tailPocketBasePositions[idx + 1];
           if (bz > 0.78 && toggleDefl > 0.005) {
-            const u = (bz - 0.78) / (CHORD * 0.5 - 0.78);
-            const curl = Math.pow(u, 2.35);
-            tpArr[idx + 1] = by - curl * toggleDefl * 0.74;
-            tpArr[idx + 2] = bz - curl * toggleDefl * 0.14;
+            const r = bz - 0.78;
+            const u = r / (CHORD * 0.5 - 0.78);
+            const theta = Math.pow(u, 1.45) * toggleDefl * 1.05;
+            tpArr[idx + 1] = by - r * Math.sin(theta) * 0.82;
+            tpArr[idx + 2] = 0.78 + r * Math.cos(theta);
           } else {
             tpArr[idx + 1] = by;
             tpArr[idx + 2] = bz;
@@ -417,10 +439,12 @@ export class CanopyVisual {
     const rFrontBase = toWorld(rfB.x, shoulderY, rfB.z);
     const rRearBase = toWorld(rrB.x, shoulderY, rrB.z);
 
-    const lFrontTop = toWorld(-0.22, riserTopY, -0.09);
-    const lRearTop = toWorld(-0.22, riserTopY, 0.09);
-    const rFrontTop = toWorld(0.22, riserTopY, -0.09);
-    const rRearTop = toWorld(0.22, riserTopY, 0.09);
+    const twistPinch = clamp(Math.abs(snapshot.lineTwistAngleRad) / (Math.PI * 2), 0, 1) * 0.85;
+    const midRiserCenter = toWorld(0, riserTopY, 0);
+    const lFrontTop = toWorld(-0.22, riserTopY, -0.09).lerp(midRiserCenter, twistPinch);
+    const lRearTop = toWorld(-0.22, riserTopY, 0.09).lerp(midRiserCenter, twistPinch);
+    const rFrontTop = toWorld(0.22, riserTopY, -0.09).lerp(midRiserCenter, twistPinch);
+    const rRearTop = toWorld(0.22, riserTopY, 0.09).lerp(midRiserCenter, twistPinch);
 
     let bIdx = 0;
     const addBlackLine = (a: THREE.Vector3, b: THREE.Vector3) => {

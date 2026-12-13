@@ -25,6 +25,10 @@ export class JumperVisual {
 
   // Anchor in world space for the rig back / bridle attachment
   private readonly rigBackAnchor = new THREE.Object3D();
+  private prevTimeSec = 0;
+  private lastAnimPhase = '';
+  private poseBlendAlpha = 1;
+  private readonly prevLimbEulers: [number, number, number][] = Array.from({ length: 8 }, () => [0, 0, 0]);
 
   constructor(scene: THREE.Scene) {
     // 170cm tall jumper proportions with GTA SA-style baked clothing & rig textures
@@ -319,6 +323,28 @@ export class JumperVisual {
     timeSec: number,
     isBocMode: boolean
   ): void {
+    const dt = Math.max(0.001, Math.min(0.05, timeSec - this.prevTimeSec));
+    this.prevTimeSec = timeSec;
+    const limbs = [
+      this.leftArm,
+      this.rightArm,
+      this.leftElbow,
+      this.rightElbow,
+      this.leftLeg,
+      this.rightLeg,
+      this.leftKnee,
+      this.rightKnee,
+    ];
+    if (snapshot.phase !== this.lastAnimPhase) {
+      if (this.lastAnimPhase !== '') {
+        for (let i = 0; i < limbs.length; i++) {
+          this.prevLimbEulers[i] = [limbs[i].rotation.x, limbs[i].rotation.y, limbs[i].rotation.z];
+        }
+        this.poseBlendAlpha = 0;
+      }
+      this.lastAnimPhase = snapshot.phase;
+    }
+
     this.root.position.set(snapshot.position.x, snapshot.position.y, snapshot.position.z);
     this.root.rotation.set(0, snapshot.headingRad, 0);
 
@@ -402,15 +428,15 @@ export class JumperVisual {
       this.leftElbow.rotation.set(0.85 * (1 - trackSweep * 0.7), 0, 0);
 
       if (snapshot.deployState === 'HAND_REACH') {
-        // Smoothly reach BACK (-X) & slightly INWARD (-Z) right onto the orange BOC handle on the rig
+        // Smoothly reach BACK (+Z) & slightly INWARD (-X) right onto the orange BOC handle at (0.145, 0.91, 0.21)
         const r = Math.min(1, snapshot.handReachProgress);
         const reach = r * (2 - r);
         this.rightArm.rotation.set(
-          armForward + (-0.58 - armForward) * reach,
+          armForward + (-0.42 - armForward) * reach,
           0,
-          armOut + (-0.12 - armOut) * reach
+          armOut + (-0.18 - armOut) * reach
         );
-        this.rightElbow.rotation.set(0.85, 0, 0);
+        this.rightElbow.rotation.set(0.85 + (-0.45 - 0.85) * reach, 0, 0);
       } else if (snapshot.handOnPc) {
         // Hand-held PC held forward (+X) and out to the side, with tiny windup before pitch
         const w = snapshot.handReachProgress;
@@ -535,6 +561,17 @@ export class JumperVisual {
         this.rightKnee.rotation.set(0, 0, 0);
         this.leftArm.rotation.set(-walkSwing * 0.7, 0, -0.08);
         this.rightArm.rotation.set(walkSwing * 0.7, 0, 0.08);
+      }
+    }
+
+    // Smooth 0.18s limb blend across phase transitions (e.g. FREEFALL -> DEPLOYING -> CANOPY)
+    if (this.poseBlendAlpha < 1) {
+      this.poseBlendAlpha = Math.min(1, this.poseBlendAlpha + dt / 0.18);
+      const b = this.poseBlendAlpha * (2 - this.poseBlendAlpha);
+      for (let i = 0; i < limbs.length; i++) {
+        const [px, py, pz] = this.prevLimbEulers[i];
+        const r = limbs[i].rotation;
+        r.set(px + (r.x - px) * b, py + (r.y - py) * b, pz + (r.z - pz) * b);
       }
     }
 

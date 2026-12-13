@@ -109,4 +109,7 @@ export interface PhysicsSnapshot {
   pcInBurble: boolean;
   lineTwistTurns: number;
   lineTwistAngleRad: number;
+  gForce: number;
+  aoaRatio: number;
+  canopyAirspeedMs: number;
 }

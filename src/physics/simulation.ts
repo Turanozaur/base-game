@@ -113,6 +113,9 @@ export class BaseJumpSimulation {
   private prevCanopyHeadingRad = 0;
   private prevCanopyPitchRad = 0;
   private prevCanopyRollRad = 0;
+  private currentGForce = 1.0;
+  private currentAoaRatio = 0;
+  private currentCanopyAirspeed = 0;
 
   private lastWindSample = {
     wind: vec3(0, 0, 0),
@@ -226,6 +229,9 @@ export class BaseJumpSimulation {
     this.prevCanopyHeadingRad = this.canopyHeadingRad;
     this.prevCanopyPitchRad = this.canopyPitchRad;
     this.prevCanopyRollRad = this.canopyRollRad;
+    this.currentGForce = 1.0;
+    this.currentAoaRatio = 0;
+    this.currentCanopyAirspeed = 0;
   }
 
   public step(dt: number, input: ControlInput): void {
@@ -272,7 +278,7 @@ export class BaseJumpSimulation {
         this.stepFreefall(dt, input);
         break;
       case 'DEPLOYING':
-        this.stepDeploying(dt);
+        this.stepDeploying(dt, input);
         break;
       case 'CANOPY':
         this.stepCanopy(dt, input);
@@ -552,7 +558,7 @@ export class BaseJumpSimulation {
     this.inflationProgress = 0;
   }
 
-  private stepDeploying(dt: number): void {
+  private stepDeploying(dt: number, input: ControlInput): void {
     this.deployTimer += dt;
     const isSliderOff = this.rigConfig.sliderConfig === 'slider-off';
 
@@ -582,6 +588,14 @@ export class BaseJumpSimulation {
 
     const lineLength = 6.2; // proportional line length for 6.5m canopy span
 
+    if (this.deployState === 'PC_PITCH' || this.deployState === 'BRIDLE_STRETCH') {
+      // Jumper is still in freefall until line stretch: allow body tilt/pitch (affects off-heading & line twist)
+      const airAuthority = clamp((jumperAirSpeed - 5.0) / 22.0, 0.08, 1.0);
+      this.pitchRad = clamp(this.pitchRad - input.moveY * (0.5 + airAuthority) * dt, -1.8, 0.25);
+      const targetRoll = -input.moveX * 0.65 * clamp(0.45 + airAuthority * 0.55, 0.45, 1.0);
+      this.rollRad = clamp(lerp(this.rollRad, targetRoll, dt * 4.2), -0.78, 0.78);
+    }
+
     if (this.deployState === 'PC_PITCH') {
       if (this.pcHesitationTimer > 0) {
         // PC caught in jumper's burble wake behind back: stays near wake until timer expires or pose levels
@@ -603,6 +617,12 @@ export class BaseJumpSimulation {
       }
       const bridleDuration = 0.52 / speedFactor;
       if ((this.deployTimer >= bridleDuration && dist >= bridleMax * 0.88) || this.deployTimer >= bridleDuration * 1.4) {
+        // Re-evaluate off-heading from body roll right as lines begin to stretch
+        const right = this.rightXZ(this.headingRad);
+        const rollAsym = this.rollRad * (isSliderOff ? 2.1 : 0.7);
+        const crossWind = dot(this.lastWindSample.wind, right);
+        const randomJitter = ((Math.sin(this.simTime * 37.3) + Math.cos(this.simTime * 19.1)) * 0.5) * (isSliderOff ? 0.55 : 0.18);
+        this.targetOffHeadingRad = clamp(rollAsym + crossWind * 0.03 + randomJitter, -Math.PI * 0.95, Math.PI * 0.95);
         this.deployState = 'LINE_STRETCH';
         this.deployTimer = 0;
       }
@@ -682,6 +702,8 @@ export class BaseJumpSimulation {
           scale(add(add(dragInf, liftInf), add(driveInf, fwdBoost)), 1 / JUMPER_MASS_KG),
           vec3(0, -GRAVITY, 0)
         );
+        this.currentGForce = clamp(length(add(accelInf, vec3(0, GRAVITY, 0))) / GRAVITY, 0.2, 6.0);
+        this.currentCanopyAirspeed = infSpeed;
         this.velocity = add(this.velocity, scale(accelInf, dt));
       } else {
         this.velocity.y -= GRAVITY * dt;
@@ -972,7 +994,12 @@ export class BaseJumpSimulation {
 
     const liftForce = scale(bankedLiftDir, liftMag);
     const netForce = add(add(dragForce, liftForce), add(forwardThrust, sideDamping));
-    const accel = add(scale(netForce, 1 / JUMPER_MASS_KG), vec3(0, -GRAVITY, 0));
+    const aeroAccel = scale(netForce, 1 / JUMPER_MASS_KG);
+    const accel = add(aeroAccel, vec3(0, -GRAVITY, 0));
+
+    this.currentGForce = clamp(length(aeroAccel) / GRAVITY, 0.2, 5.0);
+    this.currentAoaRatio = clamp((effectiveAoA - 0.15) / 0.78, 0, 1.2);
+    this.currentCanopyAirspeed = totalAirspeed;
 
     this.velocity = add(this.velocity, scale(accel, dt));
 
@@ -1272,6 +1299,9 @@ export class BaseJumpSimulation {
       pcInBurble: this.pcHesitationTimer > 0,
       lineTwistTurns: Math.round(Math.abs(this.lineTwistAngleRad) / (Math.PI * 2) * 10) / 10,
       lineTwistAngleRad: this.lineTwistAngleRad,
+      gForce: this.phase === 'CANOPY' || this.deployState === 'INFLATING' ? this.currentGForce : 1.0,
+      aoaRatio: this.phase === 'CANOPY' ? this.currentAoaRatio : 0,
+      canopyAirspeedMs: this.phase === 'CANOPY' || this.deployState === 'INFLATING' ? this.currentCanopyAirspeed : 0,
     };
   }
 }
