@@ -310,14 +310,14 @@ export class JumperVisual {
     this.root.add(this.bodyPivot);
     scene.add(this.root);
 
-    // Deployed 42" Orange Pilot Chute (1.07m diameter -> 0.53m radius, gentle mushroom dome)
+    // Deployed 41" Orange Pilot Chute (1.04m diameter -> 0.515m radius, gentle mushroom dome)
     const brightPcMat = new THREE.MeshStandardMaterial({
       color: 0xff6d1f,
       roughness: 0.62,
       side: THREE.DoubleSide,
     });
     const pcCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.53, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.48),
+      new THREE.SphereGeometry(0.515, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.48),
       brightPcMat
     );
     pcCap.scale.set(1, 0.44, 1); // ~1.06m (42") wide, ~0.23m gentle dome height
@@ -728,21 +728,25 @@ export class JumperVisual {
         this.deployedPcGroup.scale.set(0.7, 0.25, 0.7);
         this.deployedPcGroup.rotation.set(0, 0, 0);
       } else if (snapshot.phase === 'CANOPY') {
-        // Trailing behind canopy: slightly less pressurized (~10% smaller), not shrinking drastically
-        this.deployedPcGroup.scale.set(0.9, 0.85, 0.9);
+        // Trailing behind canopy: dynamically breathes, collapses & flutters based on airflow & turns
+        const inf = snapshot.pcInflation;
+        const breathe = Math.sin(timeSec * 12) * (1 - inf * 0.65) * 0.09;
+        const rad = 0.54 + 0.42 * inf + breathe;
+        const hgt = 0.46 + 0.48 * inf - breathe * 0.5;
+        this.deployedPcGroup.scale.set(rad, hgt, rad);
         this.deployedPcGroup.lookAt(startPos);
         this.deployedPcGroup.rotateX(-Math.PI / 2);
       } else if (snapshot.deployState === 'PC_PITCH' || snapshot.deployState === 'BRIDLE_STRETCH') {
-        // Folded/crumpled right after throw, unfolding into full mushroom dome as the bridle stretches taut
-        const bridleTaut = Math.max(0, Math.min(1, (bridleDist - 0.45) / 2.3));
-        const unfold = snapshot.deployState === 'PC_PITCH' ? bridleTaut * 0.38 : 0.38 + 0.62 * bridleTaut;
-        const radScale = 0.30 + 0.70 * unfold;
-        const hScale = 0.68 + 0.32 * unfold;
+        // Compact folded bundle right after throw, unfolding into full mushroom dome as bridle stretches taut
+        const bridleTaut = Math.max(0, Math.min(1, (bridleDist - 0.45) / 2.35));
+        const unfold = snapshot.deployState === 'PC_PITCH' ? bridleTaut * 0.25 : 0.25 + 0.75 * bridleTaut;
+        const radScale = 0.20 + 0.80 * unfold;
+        const hScale = 0.55 + 0.45 * unfold;
         this.deployedPcGroup.scale.set(radScale, hScale, radScale);
         this.deployedPcGroup.lookAt(startPos);
         this.deployedPcGroup.rotateX(-Math.PI / 2);
       } else {
-        // Line stretch / inflating: full 42" inflated dome pulling away from jumper
+        // Line stretch / inflating: full 41" inflated dome pulling away from jumper
         this.deployedPcGroup.scale.set(1, 1, 1);
         this.deployedPcGroup.lookAt(startPos);
         this.deployedPcGroup.rotateX(-Math.PI / 2);

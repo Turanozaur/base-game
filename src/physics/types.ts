@@ -27,7 +27,7 @@ export type CrashReason = 'NONE' | 'GROUND' | 'TOWER' | 'POWERLINE';
 export interface RigConfig {
   deploymentMethod: DeploymentMethod;
   sliderConfig: SliderConfig;
-  pcSizeInches: 42;
+  pcSizeInches: number;
   bridleLengthM: number;
 }
 
@@ -112,4 +112,5 @@ export interface PhysicsSnapshot {
   gForce: number;
   aoaRatio: number;
   canopyAirspeedMs: number;
+  pcInflation: number;
 }

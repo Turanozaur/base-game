@@ -117,6 +117,7 @@ export class BaseJumpSimulation {
   private currentGForce = 1.0;
   private currentAoaRatio = 0;
   private currentCanopyAirspeed = 0;
+  private pcInflation = 1.0;
 
   private lastWindSample = {
     wind: vec3(0, 0, 0),
@@ -133,7 +134,7 @@ export class BaseJumpSimulation {
     this.rigConfig = {
       deploymentMethod: 'boc',
       sliderConfig: 'slider-off',
-      pcSizeInches: 42,
+      pcSizeInches: 41,
       bridleLengthM: 3.2,
       ...rigConfig,
     };
@@ -234,6 +235,7 @@ export class BaseJumpSimulation {
     this.currentGForce = 1.0;
     this.currentAoaRatio = 0;
     this.currentCanopyAirspeed = 0;
+    this.pcInflation = 1.0;
   }
 
   public step(dt: number, input: ControlInput): void {
@@ -728,7 +730,11 @@ export class BaseJumpSimulation {
         this.position,
         this.rotateLineUp(lineHeight, totalPitch, this.canopyHeadingRad, totalRoll)
       );
-      this.pcPosition = add(this.canopyPosition, vec3(-fwd.x * 0.8, bridleMax * 0.7, -fwd.z * 0.8));
+      if (this.deployTimer < dt * 2) {
+        this.pcPosition = add(this.canopyPosition, vec3(-fwd.x * 0.8, bridleMax * 0.7, -fwd.z * 0.8));
+        this.pcVelocity = { ...this.velocity };
+      }
+      this.stepTrailingPilotChute(dt, false);
 
       // Toggles are active immediately upon opening
       if (t >= 1) {
@@ -756,6 +762,46 @@ export class BaseJumpSimulation {
       y: y2,
       z: -x1 * Math.sin(yaw) + z2 * Math.cos(yaw),
     };
+  }
+
+  private stepTrailingPilotChute(dt: number, isStalled: boolean): void {
+    const canopyApex = add(this.canopyPosition, vec3(0, 0.35, 0));
+    const bridleMax = this.rigConfig.bridleLengthM;
+    const pcAirVel = sub(this.pcVelocity, this.canopyWindSample.wind);
+    const pcAirSpeed = length(pcAirVel);
+
+    // PC pressurization drops in canopy wake / turns / stalls
+    const targetInfl = clamp((pcAirSpeed - 3.0) / 6.5, 0.22, 1.0) * (isStalled ? 0.45 : 1.0);
+    this.pcInflation = lerp(this.pcInflation, targetInfl, dt * 4.5);
+
+    const pcArea = 0.82 * (0.35 + 0.65 * this.pcInflation);
+    const pcDrag =
+      pcAirSpeed > 0.05
+        ? scale(normalize(pcAirVel), -0.5 * AIR_DENSITY * pcAirSpeed * pcAirSpeed * pcArea * 1.15)
+        : vec3(0, 0, 0);
+
+    const flutterAmp = (1.6 + Math.abs(this.canopyTurnRate) * 2.2 + (isStalled ? 2.6 : 0)) * (1.2 - this.pcInflation * 0.4);
+    const flutterVec = vec3(
+      Math.sin(this.simTime * 7.3) * flutterAmp,
+      Math.cos(this.simTime * 5.9) * flutterAmp * 0.6,
+      Math.sin(this.simTime * 6.1 + 1.4) * flutterAmp
+    );
+
+    const pcAccel = add(scale(pcDrag, 1 / 0.85), add(flutterVec, vec3(0, -GRAVITY * 0.45, 0)));
+    this.pcVelocity = add(this.pcVelocity, scale(pcAccel, dt));
+    this.pcPosition = add(this.pcPosition, scale(this.pcVelocity, dt));
+
+    const offset = sub(this.pcPosition, canopyApex);
+    const dist = length(offset);
+    if (dist > bridleMax) {
+      const dir = normalize(offset);
+      this.pcPosition = add(canopyApex, scale(dir, bridleMax));
+      const relV = sub(this.pcVelocity, this.velocity);
+      const outward = dot(relV, dir);
+      if (outward > 0) {
+        this.pcVelocity = sub(this.pcVelocity, scale(dir, outward * 1.05));
+      }
+    }
   }
 
   private stepLinePendulum(dt: number, forwardAccelForce: number, turnRollDrive: number, gustTorque: number): void {
@@ -1049,20 +1095,8 @@ export class BaseJumpSimulation {
       this.rotateLineUp(lineHeight, this.canopyPitchRad, this.canopyHeadingRad, totalRoll)
     );
 
-    // Trail the 46" PC on the full 2.7m bridle BEHIND the canopy in the relative airflow + wind flutter
-    const trailVec = airVel.x * airVel.x + airVel.z * airVel.z > 0.5
-      ? normalize(vec3(-airVel.x, 0.25 + this.frontRiserDeflection * 0.25, -airVel.z))
-      : normalize(vec3(-fwd.x, 0.25, -fwd.z));
-    const flutterX = Math.sin(this.simTime * 5.5) * 0.14 * (0.4 + this.lastWindSample.turbulence);
-    const flutterY = Math.cos(this.simTime * 4.3) * 0.1;
-    this.pcPosition = add(
-      this.canopyPosition,
-      vec3(
-        trailVec.x * this.rigConfig.bridleLengthM + flutterX,
-        0.35 + trailVec.y * this.rigConfig.bridleLengthM * 0.45 + flutterY,
-        trailVec.z * this.rigConfig.bridleLengthM
-      )
-    );
+    // Real 3D aerodynamic trailing 41" PC on the 3.2m bridle (flutters on turns, loses pressure in stall/wake)
+    this.stepTrailingPilotChute(dt, isStalled);
 
     this.checkCollisions();
   }
@@ -1308,6 +1342,7 @@ export class BaseJumpSimulation {
       gForce: this.phase === 'CANOPY' || this.deployState === 'INFLATING' ? this.currentGForce : 1.0,
       aoaRatio: this.phase === 'CANOPY' ? this.currentAoaRatio : 0,
       canopyAirspeedMs: this.phase === 'CANOPY' || this.deployState === 'INFLATING' ? this.currentCanopyAirspeed : 0,
+      pcInflation: this.pcInflation,
     };
   }
 }
