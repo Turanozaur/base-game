@@ -99,6 +99,7 @@ export class BaseJumpSimulation {
   private swingRollVel = 0;
   private prevHorizAir = 0;
   private prevSymBrake = 0;
+  private prevCanopyRoll = 0;
   private brakeSurgeLevel = 0;
 
   private static readonly FIXED_DT = 1 / 120;
@@ -217,6 +218,7 @@ export class BaseJumpSimulation {
     this.swingRollVel = 0;
     this.prevHorizAir = 0;
     this.prevSymBrake = 0;
+    this.prevCanopyRoll = 0;
     this.brakeSurgeLevel = 0;
     this.fixedAccumulator = 0;
     this.pendingJustPressed = false;
@@ -757,9 +759,9 @@ export class BaseJumpSimulation {
   }
 
   private stepLinePendulum(dt: number, forwardAccelForce: number, turnRollDrive: number, gustTorque: number): void {
-    // Crisp, snappy gravity-driven pendulum: 1 clean primary swing back-and-forth, then gently settles
-    const k = 14.5;
-    const damping = 3.6;
+    // Realistic underdamped pendulum on ~6.4m lines: natural counter-swing overshoot when releasing turns/brakes
+    const k = 9.5;
+    const damping = 2.05;
 
     const pitchAccel = -k * this.swingPitchRad - damping * this.swingPitchVel - forwardAccelForce;
     this.swingPitchVel += pitchAccel * dt;
@@ -1022,8 +1024,10 @@ export class BaseJumpSimulation {
     // Gravity restores pendulum toward vertical; braking/dive recovery & steep turns drive lively swing & backswing!
     const bankDrop = (this.prevBankMag - bankMag) / dt;
     this.prevBankMag = bankMag;
-    const pitchDrive = horizAccel * 0.2 - (symBrake * 0.35 - this.frontRiserDeflection * 0.45) - Math.max(0, bankDrop) * 0.35 - surge * 1.35;
-    const turnCentrifugal = this.canopyTurnRate * 1.15;
+    const dCanopyRoll = (this.canopyRollRad - this.prevCanopyRoll) / dt;
+    this.prevCanopyRoll = this.canopyRollRad;
+    const pitchDrive = horizAccel * 0.26 - (symBrake * 0.35 - this.frontRiserDeflection * 0.45) - Math.max(0, bankDrop) * 0.42 - surge * 1.35;
+    const turnCentrifugal = this.canopyTurnRate * 1.05 - dCanopyRoll * 0.72;
     this.stepLinePendulum(dt, pitchDrive, turnCentrifugal, gustTorque);
 
     // Canopy and jumper share the exact same pendulum line frame so ALL lines stay straight & equal length!
