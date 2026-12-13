@@ -521,10 +521,10 @@ export class BaseJumpSimulation {
       if (lineT >= 1) {
         this.deployState = 'INFLATING';
         this.deployTimer = 0;
-        // Single crisp opening pendulum kick scaled by airspeed/delay (almost zero on static-line, strong on slider-off delays)
+        // Opening pendulum kick: always present, scaling up with airspeed/delay on slider-off openings
         const rawSpeedKick = this.staticLineAttached
-          ? 0.14
-          : clamp((jumperAirSpeed - 6.0) / 16.0, 0.14, 1.75);
+          ? 0.38
+          : clamp(0.45 + Math.max(0, jumperAirSpeed - 8.0) / 16.0, 0.45, 1.75);
         const speedKick = rawSpeedKick * (isSliderOff ? 1.15 : 0.65);
         this.swingPitchVel = (1.65 - this.pitchRad * 2.35) * speedKick;
         this.swingRollVel = (-this.rollRad * 3.4 - this.targetOffHeadingRad * 1.55) * speedKick;

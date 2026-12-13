@@ -181,11 +181,11 @@ export class WorldScene {
     const rawPosY = this.camTarget.y + vertDist;
     const clampedPosY = Math.max(0.42, rawPosY);
 
-    // Punchy opening shock action (~0.6-0.75s): faster & stronger shake with longer freefall delay,
-    // near-zero on static-line.
+    // Punchy opening shock action (~0.6-0.75s): always felt on every opening,
+    // faster & stronger with longer freefall delay.
     const delayIntensity = snapshot.staticLineAttached
-      ? 0.04
-      : clamp((snapshot.freefallTime - 0.55) / 2.2, 0.05, 1.75);
+      ? 0.42
+      : clamp(0.55 + Math.max(0, snapshot.freefallTime - 0.5) * 0.45, 0.55, 1.85);
     const openingShock =
       snapshot.deployState === 'INFLATING'
         ? Math.sin(snapshot.inflationProgress * Math.PI) * (showSlider ? 0.65 : 1.7) * delayIntensity
