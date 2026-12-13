@@ -224,7 +224,7 @@ export class SoundEngine {
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(gainPeak, now + Math.min(0.06, durationSec * 0.18));
+    g.gain.linearRampToValueAtTime(gainPeak, now + 0.025);
     g.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
 
     src.connect(filter);
@@ -306,10 +306,9 @@ export class SoundEngine {
         // Subtle nylon bridle unspool
         this.playOneShotBurst(820, 1.4, 0.14, 0.03);
       } else if (snapshot.deployState === 'INFLATING') {
-        // Crisp, punchy opening snap / crack (brighter fabric pop on slider-off)
-        const speedScale = clamp(airSpeed / 26, 0.55, 1.25);
-        this.playOneShotBurst(isSliderOff ? 580 : 380, 0.85, isSliderOff ? 0.30 : 0.45, (isSliderOff ? 0.36 : 0.22) * speedScale);
-        this.playOneShotBurst(isSliderOff ? 125 : 88, 1.0, 0.22, (isSliderOff ? 0.32 : 0.18) * speedScale, true);
+        // Exact prod-style crisp opening snap / fabric crack
+        this.playOneShotBurst(isSliderOff ? 480 : 340, 0.9, isSliderOff ? 0.32 : 0.55, isSliderOff ? 0.36 : 0.22);
+        this.playOneShotBurst(isSliderOff ? 115 : 85, 1.0, 0.24, isSliderOff ? 0.32 : 0.18, true);
       }
       this.lastDeployState = snapshot.deployState;
     }

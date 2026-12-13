@@ -412,12 +412,19 @@ export class CanopyVisual {
     const shoulderY = snapshot.deployState === 'COLLAPSED' ? 0.14 : 1.38;
     const riserTopY = shoulderY + (snapshot.deployState === 'COLLAPSED' ? 0.08 : 0.52);
 
-    const toWorld = (lx: number, ly: number, lz: number) =>
-      new THREE.Vector3(lx, ly, lz)
-        .applyEuler(
+    const toWorld = (lx: number, ly: number, lz: number) => {
+      const v = new THREE.Vector3(lx, ly, lz);
+      if (isLineStretch) {
+        // Match jumper's horizontal belly-fly bodyPivot ('ZXY') + root heading ('Y') so risers attach to shoulders!
+        v.applyEuler(new THREE.Euler(snapshot.pitchRad * 0.6 - 0.75, 0, snapshot.rollRad, 'ZXY'));
+        v.applyAxisAngle(new THREE.Vector3(0, 1, 0), snapshot.headingRad);
+      } else {
+        v.applyEuler(
           new THREE.Euler(snapshot.canopyPitchRad, snapshot.canopyHeadingRad, snapshot.rollRad, 'YXZ')
-        )
-        .add(jumperPos);
+        );
+      }
+      return v.add(jumperPos);
+    };
 
     const twistYaw = clamp(snapshot.lineTwistAngleRad * 0.25, -Math.PI * 0.75, Math.PI * 0.75);
     const cosTw = Math.cos(twistYaw);
