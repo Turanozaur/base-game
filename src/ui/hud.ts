@@ -447,9 +447,9 @@ export class GameHud {
         if (snapshot.lineTwistTurns > 0.1) {
           this.badgeEl.textContent = `LINE TWIST (${snapshot.lineTwistTurns.toFixed(1)}T)`;
           this.badgeEl.classList.add('warning');
-          this.hintEl.textContent = 'LINE TWIST! Hold A/D to kick & untwist lines';
+          this.hintEl.textContent = 'LINE TWIST! Auto-untwisting • A/D: Rear Riser Turn';
         } else {
-          this.hintEl.textContent = 'A/D: Toggles • S / Space: Flare / Brakes • W: Front Risers • Q/E: Rear Risers';
+          this.hintEl.textContent = 'A/D: Toggles • S / Space: Flare / Brakes • W: Front Risers';
         }
         this.touchActionBtn.textContent = 'FLARE';
       } else {

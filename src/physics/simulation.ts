@@ -600,8 +600,8 @@ export class BaseJumpSimulation {
         this.swingRollVel = (-this.rollRad * 3.4 - this.targetOffHeadingRad * 1.55) * speedKick;
         this.prevHorizAir = jumperAirSpeed;
 
-        // Strong body roll or large off-heading on line stretch can induce line twists
-        if (Math.abs(this.rollRad) > 0.38 || Math.abs(this.targetOffHeadingRad) > 1.15) {
+        // Line twists only occur on slider-up openings with strong body roll or large off-heading
+        if (!isSliderOff && (Math.abs(this.rollRad) > 0.38 || Math.abs(this.targetOffHeadingRad) > 1.15)) {
           const twistSign = this.rollRad !== 0 ? Math.sign(this.rollRad) : Math.sign(this.targetOffHeadingRad);
           const twistMag = clamp(Math.abs(this.rollRad) * 1.8 + Math.abs(this.targetOffHeadingRad) * 0.55, 1.0, 2.5);
           this.lineTwistAngleRad = twistSign * twistMag * Math.PI * 2;
@@ -645,8 +645,14 @@ export class BaseJumpSimulation {
           z: -infDir.z * infDir.y,
         });
         const liftInf = scale(perpInfUp, qInf * clT);
-        const driveInf = scale(fwd, popCurve * 260);
-        const accelInf = add(scale(add(add(dragInf, liftInf), driveInf), 1 / JUMPER_MASS_KG), vec3(0, -GRAVITY, 0));
+        const driveInf = scale(fwd, popCurve * 420);
+        // Align horizontal airspeed toward new canopy heading during inflation (prevents flying backward after off-heading)
+        const fwdInfAir = dot(infAirVel, fwd);
+        const fwdBoost = fwdInfAir < 4.0 ? scale(fwd, (4.0 - fwdInfAir) * 140 * popCurve) : vec3(0, 0, 0);
+        const accelInf = add(
+          scale(add(add(dragInf, liftInf), add(driveInf, fwdBoost)), 1 / JUMPER_MASS_KG),
+          vec3(0, -GRAVITY, 0)
+        );
         this.velocity = add(this.velocity, scale(accelInf, dt));
       } else {
         this.velocity.y -= GRAVITY * dt;
@@ -737,17 +743,17 @@ export class BaseJumpSimulation {
     const frontRight = Math.max(0, -input.rightControl);
     const frontSym = (frontLeft + frontRight) * 0.5;
     const frontTurn = frontRight - frontLeft; // >0 = turn right on right front riser
-    const rearLeft = clamp(input.rearRiserLeft, 0, 1);
-    const rearRight = clamp(input.rearRiserRight, 0, 1);
-    const rearSym = (rearLeft + rearRight) * 0.5;
-    const rearTurn = rearRight - rearLeft; // >0 = turn right on right rear riser
 
-    // Line twist handling: blocks toggles while twisted; kicking A/D untwists lines
+    // Line twist handling (slider-up only): toggles are locked; A/D automatically steer via Rear Risers;
+    // when NOT steering on rear risers, jumper automatically kicks & untwists lines over time!
     const hasTwist = Math.abs(this.lineTwistAngleRad) > 0.35;
+    let rearTurn = 0;
+    let rearSym = 0;
     if (hasTwist) {
-      const kickInput = Math.abs(input.moveX) > 0.05 ? input.moveX : rightBrake - leftBrake;
-      if (Math.abs(kickInput) > 0.05) {
-        const unwindStep = 5.2 * dt * Math.abs(kickInput);
+      rearTurn = rightBrake - leftBrake;
+      rearSym = Math.abs(rearTurn) * 0.5;
+      if (Math.abs(rearTurn) < 0.08) {
+        const unwindStep = 4.2 * dt;
         if (Math.abs(this.lineTwistAngleRad) <= unwindStep) {
           this.lineTwistAngleRad = 0;
         } else {
@@ -906,11 +912,13 @@ export class BaseJumpSimulation {
     // Drag opposes airVel
     const dragForce = scale(airDir, -q * cd);
 
-    // Lift is perpendicular to airDir in the vertical-forward plane, tilted by bank angle
+    // Lift is perpendicular to airflow in the canopy's forward-up plane (never tilting lift backward!)
+    const fwdAir = dot(airVel, fwd);
+    const liftHorizDir = fwdAir >= 0 ? vec3(airDir.x, 0, airDir.z) : vec3(fwd.x * 0.35, 0, fwd.z * 0.35);
     const perpUp = normalize({
-      x: -airDir.x * airDir.y,
+      x: -liftHorizDir.x * airDir.y,
       y: Math.max(0.2, Math.sqrt(airDir.x * airDir.x + airDir.z * airDir.z)),
-      z: -airDir.z * airDir.y,
+      z: -liftHorizDir.z * airDir.y,
     });
     const bankedLiftDir = normalize({
       x: perpUp.x * Math.cos(this.canopyRollRad) - right.x * Math.sin(this.canopyRollRad),
@@ -922,8 +930,11 @@ export class BaseJumpSimulation {
     const pressurizeFactor = clamp(0.78 + (this.canopyTime / 1.1) * 0.22, 0.78, 1.0);
     const liftMag = q * cl * pressurizeFactor * (1.0 - turnDive * 0.28) * (1.0 - surge * 0.22);
 
-    // Front-riser dive thrust, spiral dive speed buildup, brake-release surge & brake speed trim
-    const trimDrive = (this.frontRiserDeflection * 1.15 - symBrake * 0.18 + turnDive * 0.95 + surge * 0.55) * (isStalled ? 0.02 : 1.0);
+    // Front-riser dive thrust, spiral dive speed buildup, brake-release surge, and ram-air forward recovery
+    const ramAirRecovery = !isStalled && fwdAir < 3.0 ? (3.0 - fwdAir) * 0.45 : 0;
+    const trimDrive =
+      (this.frontRiserDeflection * 1.15 - symBrake * 0.18 + turnDive * 0.95 + surge * 0.55 + ramAirRecovery) *
+      (isStalled ? 0.02 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 340);
 
     // Lateral keel damping (canopy tracks where it's pointed relative to air)

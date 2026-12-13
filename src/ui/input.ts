@@ -96,8 +96,6 @@ export class InputManager {
   public poll(aimYaw: number, phase: FlightPhase, togglesUnstowed: boolean): ControlInput {
     const kLeft = this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0;
     const kRight = this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0;
-    const kRearL = this.keys.has('KeyQ') ? 1 : 0;
-    const kRearR = this.keys.has('KeyE') ? 1 : 0;
     const kFwd = this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0;
     const kBack = this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0;
 
@@ -152,8 +150,8 @@ export class InputManager {
       leftControl,
       rightControl,
       flareControl,
-      rearRiserLeft: phase === 'CANOPY' ? kRearL : 0,
-      rearRiserRight: phase === 'CANOPY' ? kRearR : 0,
+      rearRiserLeft: 0,
+      rearRiserRight: 0,
     };
   }
 }
