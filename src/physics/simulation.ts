@@ -890,9 +890,9 @@ export class BaseJumpSimulation {
     } else {
       this.stallLevel = clamp(this.stallLevel - dt * 0.95, 0, 1);
     }
-    this.isStalled = this.stallLevel > 0.65;
+    this.isStalled = !isBrakedTurn && this.stallLevel > 0.82;
     const isStalled = this.stallLevel > 0.32;
-    this.stallWarning = this.isStalled || (this.stallLevel > 0.20 && this.position.y > 2.5);
+    this.stallWarning = this.isStalled || (!isBrakedTurn && this.stallLevel > 0.25 && this.position.y > 2.5);
 
     const fwd = this.forwardXZ(this.canopyHeadingRad);
     const right = this.rightXZ(this.canopyHeadingRad);
