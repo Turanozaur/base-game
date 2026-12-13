@@ -181,8 +181,8 @@ export class WorldScene {
     const rawPosY = this.camTarget.y + vertDist;
     const clampedPosY = Math.max(0.42, rawPosY);
 
-    // Single crisp opening shock jolt (no high-frequency vibration): near-zero on static-line,
-    // scales with freefall delay/airspeed on slider-off openings.
+    // Single crisp opening shock jolt + very brief (~0.3s) lateral burst right at peak inflation
+    // (near-zero on static-line, scales with freefall delay/airspeed on slider-off openings).
     const delayIntensity = snapshot.staticLineAttached
       ? 0.04
       : clamp((snapshot.freefallTime - 0.65) / 2.4, 0.04, 1.65);
@@ -190,7 +190,14 @@ export class WorldScene {
       snapshot.deployState === 'INFLATING'
         ? Math.sin(snapshot.inflationProgress * Math.PI) * (showSlider ? 0.55 : 1.55) * delayIntensity
         : 0;
-    const shockDropY = -openingShock * 1.45;
+    const burst =
+      snapshot.deployState === 'INFLATING' && snapshot.inflationProgress > 0.05 && snapshot.inflationProgress < 0.55
+        ? Math.pow(Math.sin(((snapshot.inflationProgress - 0.05) / 0.50) * Math.PI), 1.8)
+        : 0;
+    const burstScale = burst * delayIntensity * (showSlider ? 0.48 : 1.0);
+    const shockJitterX = (Math.sin(timeSec * 52) * 0.34 + Math.sin(timeSec * 14) * 0.22) * burstScale;
+    const shockJitterY = Math.cos(timeSec * 44) * 0.20 * burstScale;
+    const shockDropY = -openingShock * 1.45 + shockJitterY;
 
     const desiredPos = new THREE.Vector3(
       this.camTarget.x + Math.sin(this.camYaw) * (horizDist + openingShock * 1.5),
@@ -202,12 +209,13 @@ export class WorldScene {
     // When looking upward from the ground, tilt lookAt upward instead of stopping at ground level
     const lookTarget = this.camTarget.clone();
     lookTarget.y += shockDropY * 0.35;
+    lookTarget.x += shockJitterX * 0.45;
     if (rawPosY < 0.42) {
       lookTarget.y += (0.42 - rawPosY) * 1.45;
     }
 
     this.camera.position.set(
-      this.camPos.x,
+      this.camPos.x + shockJitterX,
       Math.max(0.35, this.camPos.y + shockDropY),
       this.camPos.z
     );
