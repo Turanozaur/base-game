@@ -757,7 +757,7 @@ export class BaseJumpSimulation {
 
     const canopyArea = 24.7;
     let cl = clamp(0.18 + effectiveAoA * 1.08, 0.04, 1.35) * (1 - surge * 0.45);
-    let cd = 0.341 + avgBrake * 0.48 * (1 - turnDive * 0.55) - this.frontRiserDeflection * 0.08 + turnDive * 0.06;
+    let cd = 0.268 + avgBrake * 0.48 * (1 - turnDive * 0.55) - this.frontRiserDeflection * 0.08 + turnDive * 0.06;
     if (excessSpeed > 0) {
       cd *= 1 - excessSpeed * 0.32 * (1 - symBrake * 0.7);
     }
@@ -989,11 +989,11 @@ export class BaseJumpSimulation {
       }
     }
 
-    // 2. High-voltage power-line (ЛЭП) collision along corridor (290, -700) -> (40, +700)
+    // 2. High-voltage power-line (ЛЭП) collision along corridor (255, -700) -> (5, +700)
     if (this.position.y >= 11.5 && this.position.y <= 21.0) {
-      const ax = 290;
+      const ax = 255;
       const az = -700;
-      const dx = 40 - ax;
+      const dx = 5 - ax;
       const dz = 700 - az;
       const lenSq = dx * dx + dz * dz;
       const tProj = clamp(((this.position.x - ax) * dx + (this.position.z - az) * dz) / lenSq, 0, 1);

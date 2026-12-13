@@ -592,12 +592,12 @@ function buildPowerLines(scene: THREE.Scene): void {
   const pylonMat = new THREE.MeshStandardMaterial({ color: 0x4b4c50, metalness: 0.6, roughness: 0.55 });
   const wireMat = new THREE.LineBasicMaterial({ color: 0x1e2024 });
 
-  // 11 slim pylons extending far into the horizon along (290, -700) -> (40, +700) (~160m East of antenna)
+  // 11 slim pylons extending far into the horizon along (255, -700) -> (5, +700) (~130m East of antenna)
   const pylonCount = 11;
   const pylonCoords: [number, number][] = [];
   for (let i = 0; i < pylonCount; i++) {
     const t = i / (pylonCount - 1);
-    pylonCoords.push([290 + (40 - 290) * t, -700 + (700 - -700) * t]);
+    pylonCoords.push([255 + (5 - 255) * t, -700 + (700 - -700) * t]);
   }
 
   const wireAttachOffsets: [number, number, number][] = [
