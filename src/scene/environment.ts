@@ -364,20 +364,83 @@ function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
   return tower;
 }
 
+function createSunSprite(direction: THREE.Vector3): THREE.Sprite {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2;
+
+  // Shafts fan upward into the sky, not down across the ridge.
+  const rayCount = 5;
+  for (let i = 0; i < rayCount; i++) {
+    const angle = -2.55 + (i / (rayCount - 1)) * 2.15;
+    const length = 78 + (i % 2) * 28;
+    const width = i % 2 === 0 ? 16 : 9;
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(angle);
+    const fade = g.createLinearGradient(20, 0, length, 0);
+    fade.addColorStop(0, 'rgba(255, 244, 214, 0.55)');
+    fade.addColorStop(0.35, 'rgba(255, 220, 160, 0.18)');
+    fade.addColorStop(1, 'rgba(255, 206, 140, 0)');
+    g.fillStyle = fade;
+    g.beginPath();
+    g.moveTo(18, -3);
+    g.lineTo(length, -width);
+    g.lineTo(length, width);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  const halo = g.createRadialGradient(cx, cy, 0, cx, cy, 46);
+  halo.addColorStop(0, 'rgba(255, 255, 248, 1)');
+  halo.addColorStop(0.22, 'rgba(255, 246, 214, 0.95)');
+  halo.addColorStop(0.55, 'rgba(255, 214, 150, 0.35)');
+  halo.addColorStop(1, 'rgba(255, 190, 120, 0)');
+  g.fillStyle = halo;
+  g.beginPath();
+  g.arc(cx, cy, 46, 0, Math.PI * 2);
+  g.fill();
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(canvas),
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    }),
+  );
+  sprite.position.copy(direction).multiplyScalar(900);
+  sprite.scale.set(380, 380, 1);
+  sprite.renderOrder = 2;
+  return sprite;
+}
+
 export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   // Frosty late-November steppe sky & crisp cold haze
-  scene.background = new THREE.Color(0xbac6d4);
-  scene.fog = new THREE.FogExp2(0xc4cdd8, 0.00145);
+  scene.background = new THREE.Color(0xc9d3df);
+  scene.fog = new THREE.FogExp2(0xd5c8b6, 0.00072);
 
-  // Sky dome gradient (cool winter-blue zenith -> frosty pale horizon sunset)
-  const skyGeo = new THREE.SphereGeometry(1800, 24, 16);
+  // Late-day sun, up and to the right of the default view toward the ridge.
+  const sunPosition = new THREE.Vector3(-51, 32, 191);
+  const sunDirection = sunPosition.clone().normalize();
+
+  // Sky dome: zenith blue, warm horizon, sun disc and soft crepuscular shafts.
+  const skyGeo = new THREE.SphereGeometry(1800, 64, 32);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    fog: false,
     uniforms: {
-      topColor: { value: new THREE.Color(0x3b6896) },
-      midColor: { value: new THREE.Color(0xa6bdd4) },
-      horizonColor: { value: new THREE.Color(0xe6be94) },
+      topColor: { value: new THREE.Color(0x3a6ea5) },
+      midColor: { value: new THREE.Color(0x8eb4d4) },
+      horizonColor: { value: new THREE.Color(0xe7c4a4) },
+      sunDirection: { value: sunDirection },
+      sunColor: { value: new THREE.Color(0xfff3d2) },
     },
     vertexShader: `
       varying vec3 vWorldPos;
@@ -391,23 +454,33 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
       uniform vec3 topColor;
       uniform vec3 midColor;
       uniform vec3 horizonColor;
+      uniform vec3 sunDirection;
+      uniform vec3 sunColor;
       varying vec3 vWorldPos;
       void main() {
-        float h = normalize(vWorldPos).y;
-        vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.22, max(h, 0.0)));
-        col = mix(col, topColor, smoothstep(0.22, 0.75, max(h, 0.0)));
+        vec3 dir = normalize(vWorldPos);
+        float above = max(dir.y, 0.0);
+        vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.16, above));
+        col = mix(col, topColor, smoothstep(0.14, 0.7, above));
+
+        float sunAmt = max(dot(dir, sunDirection), 0.0);
+        vec3 warmHorizon = vec3(0.99, 0.72, 0.46);
+        col = mix(col, warmHorizon, pow(sunAmt, 1.6) * smoothstep(0.42, 0.0, above) * 0.9);
+
+        col += sunColor * pow(sunAmt, 5.0) * 0.45;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
   scene.add(new THREE.Mesh(skyGeo, skyMat));
+  scene.add(createSunSprite(sunDirection));
 
-  // Frosty late-November sunlight
-  const hemi = new THREE.HemisphereLight(0xb8d4f0, 0x73706c, 0.85);
+  // Frosty late-November sunlight, keyed to the same direction as the sky disc.
+  const hemi = new THREE.HemisphereLight(0xc5dff6, 0x8d7560, 0.62);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xffe9cc, 2.05);
-  sun.position.set(160, 120, -140);
+  const sun = new THREE.DirectionalLight(0xfff1d4, 2.55);
+  sun.position.copy(sunPosition);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.near = 20;
@@ -463,11 +536,27 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
     }
   }
   ridgeGeo.computeVertexNormals();
+  const ridgeColors = new Float32Array(posAttr.count * 3);
+  const foothill = new THREE.Color(0x6a6156);
+  const rock = new THREE.Color(0x7d8794);
+  const snow = new THREE.Color(0xd7dee6);
+  const painted = new THREE.Color();
+  for (let i = 0; i < posAttr.count; i++) {
+    const h = posAttr.getY(i);
+    const rockMix = THREE.MathUtils.smoothstep(h, 8, 46);
+    const snowMix = THREE.MathUtils.smoothstep(h, 62, 108);
+    painted.copy(foothill).lerp(rock, rockMix).lerp(snow, snowMix);
+    ridgeColors[i * 3] = painted.r;
+    ridgeColors[i * 3 + 1] = painted.g;
+    ridgeColors[i * 3 + 2] = painted.b;
+  }
+  ridgeGeo.setAttribute('color', new THREE.BufferAttribute(ridgeColors, 3));
   const ridge = new THREE.Mesh(
     ridgeGeo,
     new THREE.MeshStandardMaterial({
-      color: 0x798294,
-      roughness: 1,
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0.02,
       side: THREE.BackSide,
     })
   );

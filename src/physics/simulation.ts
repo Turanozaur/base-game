@@ -998,6 +998,9 @@ export class BaseJumpSimulation {
     const bankMag = Math.abs(this.canopyRollRad);
     // Flat braked turns stay below 0.16 rad bank and avoid spiral dive altitude loss
     const turnDive = Math.max(0, bankMag - 0.16);
+    // One toggle buried in a steep spiral: the wing is loaded on one side and drops hard.
+    const steepToggleSpiral =
+      absToggleDiff > 0.72 && turnDive > 0.22 && crossBlend < 0.12 && !isStalled;
 
     // Brake-release surge ("клевок"): releasing deep brakes/stall pitches canopy forward ahead of jumper,
     // drops lift & altitude briefly while accelerating back to trim, and delays re-flare authority.
@@ -1061,8 +1064,12 @@ export class BaseJumpSimulation {
       // Twisted wing: lift collapses so it sinks, without a huge overall Cd that would parachute the descent.
       cl *= 1 - crossBlend * (0.62 + this.crossSpinBuild * 0.28);
       cd += crossBlend * 0.12;
+    } else if (steepToggleSpiral) {
+      // Dump lift so the spiral loses altitude fast. Slightly less drag keeps speed ~15% higher.
+      cl *= 0.58;
+      cd *= 0.80;
     } else if (turnDive > 0.22) {
-      // Long steep spirals were bleeding down to a low floor. ~15% more sustained speed.
+      // Other steep turns hold a bit more speed instead of bleeding to a low floor.
       cd *= 0.88;
     }
 
@@ -1105,7 +1112,13 @@ export class BaseJumpSimulation {
     const asymFrontDrive =
       Math.abs(frontTurn) * frontAuthority * clamp(this.frontRiserDeflection / 0.3, 0, 1) * 0.65;
     const trimDrive =
-      (frontDive * 1.15 + asymFrontDrive + brakeBackDrive + turnDive * 1.52 * frontAuthority + surge * 0.55 + ramAirRecovery) *
+      (frontDive * 1.15 +
+        asymFrontDrive +
+        brakeBackDrive +
+        turnDive * 1.52 * frontAuthority +
+        (steepToggleSpiral ? 0.34 : 0) +
+        surge * 0.55 +
+        ramAirRecovery) *
       (isStalled ? 0.02 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 340);
 
@@ -1128,6 +1141,10 @@ export class BaseJumpSimulation {
     this.currentCanopyAirspeed = totalAirspeed;
 
     this.velocity = add(this.velocity, scale(accel, dt));
+    // A buried-toggle spiral keeps descending hard, so holding it into the ground is a fast impact.
+    if (steepToggleSpiral) {
+      this.velocity.y -= 3.6 * dt;
+    }
     // Cross-control sink deepens the longer the spin is held — a few seconds of it is not survivable.
     if (crossBlend > 0.45) {
       this.velocity.y -= (4.2 + this.crossSpinBuild * 8.5) * crossBlend * dt;

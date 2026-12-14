@@ -20,11 +20,23 @@ export class WindParticles {
     this.geometry = new THREE.BufferGeometry();
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
 
+    const sprite = document.createElement('canvas');
+    sprite.width = 32;
+    sprite.height = 32;
+    const g = sprite.getContext('2d')!;
+    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(0.4, 'rgba(255,255,255,0.25)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 32, 32);
+
     const mat = new THREE.PointsMaterial({
-      color: 0xf2f7ff,
-      size: 0.22,
+      color: 0xf4f7fb,
+      size: 0.42,
+      map: new THREE.CanvasTexture(sprite),
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.55,
       depthWrite: false,
     });
 
