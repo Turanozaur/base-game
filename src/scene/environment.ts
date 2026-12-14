@@ -122,15 +122,15 @@ function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
   const rustyTex = createRustySteelTexture();
   const steelMat = new THREE.MeshStandardMaterial({
     map: rustyTex,
-    color: 0x5c534c,
-    metalness: 0.45,
-    roughness: 0.72,
+    color: 0xd2c8be,
+    metalness: 0.22,
+    roughness: 0.8,
   });
   const rustMat = new THREE.MeshStandardMaterial({
     map: rustyTex,
-    color: 0x6e4f3b,
-    metalness: 0.35,
-    roughness: 0.82,
+    color: 0xc4a394,
+    metalness: 0.16,
+    roughness: 0.88,
   });
 
   // 4 tapered corner legs (built per tier for smooth concave flare)
@@ -214,10 +214,13 @@ function createLatticeAntenna(beaconLights: THREE.Mesh[]): THREE.Group {
   // Walkable T-shaped top platform at y = 109m with a ladder hatch opening at (0, z=0.25)
   const platW = PLATFORM_HALF_X_M * 2;
   const platD = PLATFORM_HALF_Z_M * 2;
+  const deckTex = rustyTex.clone();
+  deckTex.repeat.set(4, 2);
   const deckMat = new THREE.MeshStandardMaterial({
-    color: 0x35373a,
-    metalness: 0.55,
-    roughness: 0.7,
+    map: deckTex,
+    color: 0xc4b6a8,
+    metalness: 0.2,
+    roughness: 0.84,
   });
 
   const hatchX = 0;
@@ -373,22 +376,22 @@ function createSunSprite(direction: THREE.Vector3): THREE.Sprite {
   const cx = size / 2;
   const cy = size / 2;
 
-  // Shafts fan upward into the sky, not down across the ridge.
+  // A few faint shafts from the lower half, opening toward the camera.
   const rayCount = 5;
   for (let i = 0; i < rayCount; i++) {
-    const angle = -2.55 + (i / (rayCount - 1)) * 2.15;
-    const length = 78 + (i % 2) * 28;
-    const width = i % 2 === 0 ? 16 : 9;
+    const angle = Math.PI / 2 + (i - (rayCount - 1) / 2) * 0.34;
+    const length = 118 + (i % 2) * 22;
+    const width = 20 + (i % 2) * 8;
     g.save();
     g.translate(cx, cy);
     g.rotate(angle);
-    const fade = g.createLinearGradient(20, 0, length, 0);
-    fade.addColorStop(0, 'rgba(255, 244, 214, 0.55)');
-    fade.addColorStop(0.35, 'rgba(255, 220, 160, 0.18)');
+    const fade = g.createLinearGradient(36, 0, length, 0);
+    fade.addColorStop(0, 'rgba(255, 244, 214, 0.28)');
+    fade.addColorStop(0.35, 'rgba(255, 220, 160, 0.1)');
     fade.addColorStop(1, 'rgba(255, 206, 140, 0)');
     g.fillStyle = fade;
     g.beginPath();
-    g.moveTo(18, -3);
+    g.moveTo(22, -3);
     g.lineTo(length, -width);
     g.lineTo(length, width);
     g.closePath();
@@ -425,8 +428,8 @@ export function buildSteppeEnvironment(scene: THREE.Scene): EnvironmentRefs {
   scene.background = new THREE.Color(0xc9d3df);
   scene.fog = new THREE.FogExp2(0xd5c8b6, 0.00072);
 
-  // Late-day sun, up and to the right of the default view toward the ridge.
-  const sunPosition = new THREE.Vector3(-51, 32, 191);
+  // Same sun as before, swung 40° left. Looking south, left is +X.
+  const sunPosition = new THREE.Vector3(84, 32, 179);
   const sunDirection = sunPosition.clone().normalize();
 
   // Sky dome: zenith blue, warm horizon, sun disc and soft crepuscular shafts.

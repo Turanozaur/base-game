@@ -49,7 +49,7 @@ export function createCanopyRipstopTexture(baseHex: string, accentHex: string): 
   return tex;
 }
 
-/** Procedural rusty weathered steel texture for the 109m steppe antenna */
+/** Dark weathered steel for the antenna. Rust is umber, not bright orange. */
 export function createRustySteelTexture(): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
@@ -57,21 +57,36 @@ export function createRustySteelTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#3d3c3a';
+  ctx.fillStyle = '#7d776f';
   ctx.fillRect(0, 0, size, size);
 
-  // Rust blotches & weathered streaks
-  for (let i = 0; i < 420; i++) {
+  const pixels = ctx.getImageData(0, 0, size, size);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 28;
+    data[i] = Math.max(0, Math.min(255, data[i] + n));
+    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n * 0.92));
+    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n * 0.8));
+  }
+  ctx.putImageData(pixels, 0, 0);
+
+  // Vertical weather streaks and dull rust, kept brown rather than orange.
+  for (let i = 0; i < 520; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const w = 4 + Math.random() * 18;
-    const h = 8 + Math.random() * 28;
+    const w = 2 + Math.random() * 10;
+    const h = 10 + Math.random() * 36;
+    const kind = i % 5;
     ctx.fillStyle =
-      i % 3 === 0
-        ? 'rgba(110, 62, 36, 0.28)'
-        : i % 3 === 1
-          ? 'rgba(84, 52, 34, 0.24)'
-          : 'rgba(42, 44, 48, 0.25)';
+      kind === 0
+        ? 'rgba(92, 62, 48, 0.45)'
+        : kind === 1
+          ? 'rgba(74, 52, 44, 0.4)'
+          : kind === 2
+            ? 'rgba(48, 46, 44, 0.35)'
+            : kind === 3
+              ? 'rgba(118, 112, 104, 0.28)'
+              : 'rgba(86, 58, 46, 0.22)';
     ctx.fillRect(x, y, w, h);
   }
 
