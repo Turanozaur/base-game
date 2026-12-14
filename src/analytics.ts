@@ -12,7 +12,7 @@ declare global {
   }
 }
 
-const TIME_MILESTONES_SEC = [10, 30, 60, 180, 300] as const;
+const TIME_MILESTONES_SEC = [10, 30, 60, 180, 300, 600, 1200, 1800] as const;
 
 function isAnalyticsDisabled(): boolean {
   if (
