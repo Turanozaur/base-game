@@ -75,6 +75,10 @@ canvas {
   color: #fff;
 }
 
+.wind-strong {
+  color: #e23b32;
+}
+
 .phase-badge {
   display: inline-block;
   margin-bottom: 6px;

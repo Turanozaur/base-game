@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, lerp, type PhysicsSnapshot, type Vec3 } from '../physics';
+import { clamp, lerp, SPAWN_HEADING_RAD, type PhysicsSnapshot, type Vec3 } from '../physics';
 import { CanopyVisual } from './canopy';
 import { buildSteppeEnvironment, type EnvironmentRefs } from './environment';
 import { JumperVisual } from './jumper';
@@ -16,12 +16,12 @@ export class WorldScene {
   private readonly windParticles: WindParticles;
 
   // 3rd-person GTA-style orbit state
-  private camYaw = 0;
+  private camYaw = SPAWN_HEADING_RAD;
   private camPitch = 0.28;
   private camDist = 5.2;
   private orbitIdleTimer = 10;
   private readonly camTarget = new THREE.Vector3(0, 110, 0);
-  private readonly camPos = new THREE.Vector3(0, 112, 5);
+  private readonly camPos = new THREE.Vector3(0, 112, -5);
 
   private lastWidth = 0;
   private lastHeight = 0;

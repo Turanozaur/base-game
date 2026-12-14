@@ -26,6 +26,9 @@ import type {
 } from './types';
 import { ANTENNA_HEIGHT_M, getTowerHalfWidthAtY, WindField } from './wind';
 
+/** Face +Z, toward the Zailiyskiy Alatau ridge. */
+export const SPAWN_HEADING_RAD = Math.PI;
+
 export const PLATFORM_HALF_X_M = 5.5; // 11.0m long T-platform
 export const PLATFORM_HALF_Z_M = 0.75; // 1.5m wide (flush with tower top)
 export const JUMPER_HEIGHT_M = 1.7;
@@ -173,7 +176,7 @@ export class BaseJumpSimulation {
     this.crashReason = 'NONE';
     this.position = vec3(0, ANTENNA_HEIGHT_M, 0);
     this.velocity = vec3(0, 0, 0);
-    this.headingRad = 0;
+    this.headingRad = SPAWN_HEADING_RAD;
     this.pitchRad = 0;
     this.rollRad = 0;
     this.freefallTime = 0;
@@ -191,7 +194,7 @@ export class BaseJumpSimulation {
     this.pcPosition = vec3(0, ANTENNA_HEIGHT_M, 0);
     this.pcVelocity = vec3(0, 0, 0);
     this.canopyPosition = vec3(0, ANTENNA_HEIGHT_M, 0);
-    this.canopyHeadingRad = 0;
+    this.canopyHeadingRad = SPAWN_HEADING_RAD;
     this.canopyTurnRate = 0;
     this.canopyPitchRad = 0;
     this.canopyRollRad = 0;

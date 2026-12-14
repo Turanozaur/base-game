@@ -1,7 +1,7 @@
 import './ui/styles.css';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { SoundEngine } from './audio';
-import { BaseJumpSimulation } from './physics';
+import { BaseJumpSimulation, clamp, SPAWN_HEADING_RAD, type WindConfig } from './physics';
 import { WorldScene } from './scene';
 import { GameHud, InputManager } from './ui';
 import { initAnalytics } from './analytics';
@@ -21,11 +21,7 @@ async function bootstrap() {
       pcSizeInches: 40,
       bridleLengthM: 2.9,
     },
-    {
-      baseSpeedMs: 4.0,
-      directionDeg: 0,
-      gustStrength: 1.0,
-    }
+    rollWind()
   );
 
   const world = new WorldScene(app);
@@ -46,7 +42,9 @@ async function bootstrap() {
 
   const resetGame = () => {
     sim.reset();
-    world.snapCameraBehind(0);
+    sim.windField.setConfig(rollWind());
+    hud.applyWind(sim.windField.getConfig());
+    world.snapCameraBehind(SPAWN_HEADING_RAD);
   };
 
   const input = new InputManager(
@@ -105,6 +103,14 @@ async function bootstrap() {
   };
 
   requestAnimationFrame(loop);
+}
+
+function rollWind(): WindConfig {
+  // A little different each launch and reset — still the same kind of day.
+  const speed = Math.round(clamp(4 + (Math.random() - 0.42) * 3.2, 1.5, 7) * 2) / 2;
+  let directionDeg = Math.round(((Math.random() - 0.5) * 80) / 5) * 5;
+  if (directionDeg < 0) directionDeg += 360;
+  return { baseSpeedMs: speed, directionDeg, gustStrength: 1 };
 }
 
 bootstrap().catch((err) => {

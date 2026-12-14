@@ -22,6 +22,10 @@ export class GameHud {
   private readonly airEl: HTMLElement;
   private readonly gndEl: HTMLElement;
   private readonly windEl: HTMLElement;
+  private windSpdInput!: HTMLInputElement;
+  private windSpdLbl!: HTMLElement;
+  private windDirInput!: HTMLInputElement;
+  private windDirLbl!: HTMLElement;
   private readonly hintEl: HTMLElement;
   private readonly setupPanel: HTMLElement;
   private readonly windPanel: HTMLElement;
@@ -201,7 +205,7 @@ export class GameHud {
     this.touchLeftThumb = this.touchLayer.querySelector('#touch-left-thumb')!;
     this.touchRightThumb = this.touchLayer.querySelector('#touch-right-thumb')!;
 
-    this.bindSetupControls(hud, initialRig);
+    this.bindSetupControls(hud, initialRig, initialWind);
     this.bindTouchControls();
 
     const muteBtn = hud.querySelector<HTMLButtonElement>('#btn-mute')!;
@@ -226,7 +230,7 @@ export class GameHud {
     this.postLandingEl.querySelector('#btn-jump-again')!.addEventListener('click', () => this.callbacks.onReset());
   }
 
-  private bindSetupControls(hud: HTMLElement, initialRig: RigConfig): void {
+  private bindSetupControls(hud: HTMLElement, initialRig: RigConfig, initialWind: WindConfig): void {
     const deployBtns = hud.querySelectorAll<HTMLButtonElement>('#deploy-btns .seg-btn');
     const syncDeploy = (val: DeploymentMethod) => {
       deployBtns.forEach((b) => b.classList.toggle('active', b.dataset.val === val));
@@ -254,21 +258,37 @@ export class GameHud {
       });
     });
 
-    const windSpd = hud.querySelector<HTMLInputElement>('#wind-spd')!;
-    const windSpdLbl = hud.querySelector('#wind-spd-lbl')!;
-    windSpd.addEventListener('input', () => {
-      const v = parseFloat(windSpd.value);
-      windSpdLbl.textContent = `${v.toFixed(1)} m/s`;
+    this.windSpdInput = hud.querySelector<HTMLInputElement>('#wind-spd')!;
+    this.windSpdLbl = hud.querySelector('#wind-spd-lbl')!;
+    this.windDirInput = hud.querySelector<HTMLInputElement>('#wind-dir')!;
+    this.windDirLbl = hud.querySelector('#wind-dir-lbl')!;
+    this.paintWindSetup(initialWind.baseSpeedMs);
+
+    this.windSpdInput.addEventListener('input', () => {
+      const v = parseFloat(this.windSpdInput.value);
+      this.windSpdLbl.textContent = `${v.toFixed(1)} m/s`;
+      this.paintWindSetup(v);
       this.callbacks.onWindChange({ baseSpeedMs: v });
     });
 
-    const windDir = hud.querySelector<HTMLInputElement>('#wind-dir')!;
-    const windDirLbl = hud.querySelector('#wind-dir-lbl')!;
-    windDir.addEventListener('input', () => {
-      const v = parseFloat(windDir.value);
-      windDirLbl.textContent = `${v}°`;
+    this.windDirInput.addEventListener('input', () => {
+      const v = parseFloat(this.windDirInput.value);
+      this.windDirLbl.textContent = `${v}°`;
       this.callbacks.onWindChange({ directionDeg: v });
     });
+  }
+
+  public applyWind(cfg: WindConfig): void {
+    this.windSpdInput.value = String(cfg.baseSpeedMs);
+    this.windSpdLbl.textContent = `${cfg.baseSpeedMs.toFixed(1)} m/s`;
+    this.paintWindSetup(cfg.baseSpeedMs);
+    const dir = ((cfg.directionDeg % 360) + 360) % 360;
+    this.windDirInput.value = String(dir);
+    this.windDirLbl.textContent = `${dir}°`;
+  }
+
+  private paintWindSetup(speedMs: number): void {
+    this.windSpdLbl.classList.toggle('wind-strong', speedMs > 5);
   }
 
   private bindTouchControls(): void {
@@ -375,6 +395,7 @@ export class GameHud {
     this.gndEl.textContent = `${horizGnd.toFixed(1)} m/s`;
     const windSpd = Math.hypot(snapshot.windAtJumper.x, snapshot.windAtJumper.z);
     this.windEl.textContent = `${windSpd.toFixed(1)} m/s${snapshot.inWindShadow ? ' (SHADOW)' : ''}`;
+    this.windEl.classList.toggle('wind-strong', windSpd > 5);
 
     // Phase badge & contextual hints
     this.badgeEl.className = 'phase-badge';
