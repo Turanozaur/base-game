@@ -89,8 +89,17 @@ export class InputManager {
   }
 
   public setTouchSliders(left: number, right: number): void {
-    this.leftSlider = clamp(left, -1, 1);
-    this.rightSlider = clamp(right, -1, 1);
+    this.leftSlider = this.shapeCanopySlider(left);
+    this.rightSlider = this.shapeCanopySlider(right);
+  }
+
+  /** Softer through the travel. Front risers (negative) are eased more — that end of the slider is short. */
+  private shapeCanopySlider(v: number): number {
+    const clamped = clamp(v, -1, 1);
+    const mag = Math.abs(clamped);
+    if (mag < 1e-4) return 0;
+    const eased = clamped < 0 ? Math.pow(mag, 1.65) : Math.pow(mag, 1.22);
+    return Math.sign(clamped) * eased;
   }
 
   public poll(aimYaw: number, phase: FlightPhase, togglesUnstowed: boolean): ControlInput {

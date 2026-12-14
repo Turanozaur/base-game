@@ -83,6 +83,8 @@ export class BaseJumpSimulation {
   private rightToggleDeflection = 0;
   private frontRiserDeflection = 0;
   private rearRiserDeflection = 0;
+  /** Builds while a toggle is buried against the opposite front riser. Deepens the spin. */
+  private crossSpinBuild = 0;
   private stallLevel = 0;
   private stallWarning = false;
   private isStalled = false;
@@ -206,6 +208,7 @@ export class BaseJumpSimulation {
     this.rightToggleDeflection = 0;
     this.frontRiserDeflection = 0;
     this.rearRiserDeflection = 0;
+    this.crossSpinBuild = 0;
     this.stallLevel = 0;
     this.stallWarning = false;
     this.isStalled = false;
@@ -918,24 +921,48 @@ export class BaseJumpSimulation {
     const avgBrake = (this.leftToggleDeflection + this.rightToggleDeflection) * 0.5;
     const isBrakedTurn = symBrake > 0.30 && Math.abs(this.rightToggleDeflection - this.leftToggleDeflection) > 0.08;
 
-    // Progressive toggle response + front/rear riser turn authority
+    // One toggle buried + the opposite front riser twists the wing:
+    // braked side drags, front-riser side dives. That is a flat spin with sink,
+    // not a carve toward the riser.
+    const crossLeft = this.leftToggleDeflection * frontRight;
+    const crossRight = this.rightToggleDeflection * frontLeft;
+    const crossBlend = clamp(Math.max(crossLeft, crossRight), 0, 1);
+    const frontAuthority = 1 - crossBlend;
+    // Held cross-control winds the spin up over a few seconds. Release lets it unwind.
+    this.crossSpinBuild = clamp(
+      this.crossSpinBuild + dt * (crossBlend > 0.62 ? 0.38 : -0.95),
+      0,
+      1
+    );
+
+    // Progressive toggle response + front/rear riser turn authority.
+    // One front riser fully out (the other free) is a real diving turn, not a nudge.
     const rawToggleDiff = this.rightToggleDeflection - this.leftToggleDeflection;
     const absToggleDiff = Math.abs(rawToggleDiff);
     const progressiveDiff = Math.sign(rawToggleDiff) * (absToggleDiff * 0.32 + absToggleDiff * absToggleDiff * 0.68);
-    const toggleTurn = progressiveDiff * (isBrakedTurn ? 1.35 : 1.0);
-    const frontRiserTurn = frontTurn * 1.65;
+    const toggleTurn = progressiveDiff * (isBrakedTurn ? 1.35 : 1.0) * frontAuthority;
+    const frontRiserTurn = frontTurn * 0.92 * frontAuthority;
     const rearRiserTurn = rearTurn * 1.45;
-    const turnInput = toggleTurn + frontRiserTurn + rearRiserTurn;
+    // Toggle vs opposite front: fast flat spin, quicker the longer it is held.
+    const crossSpin = (crossRight - crossLeft) * (0.92 + this.crossSpinBuild * 0.62);
+    const turnInput = toggleTurn + frontRiserTurn + rearRiserTurn + crossSpin;
+
+    const frontMag = Math.abs(frontTurn) * frontAuthority;
+    const frontShare = clamp(frontMag / (frontMag + absToggleDiff + 0.001), 0, 1);
 
     // Canopy heading & bank with smooth canopy inertia (bank lags behind turn rate as canopy accelerates)
     const maxTurnRate = 1.85; // rad/s
     const targetTurnRate = turnInput * maxTurnRate;
-    this.canopyTurnRate = lerp(this.canopyTurnRate, targetTurnRate, dt * 2.1);
+    const turnFollow = crossBlend > 0.2 ? 1.55 : frontShare > 0.45 ? 1.65 : 2.1;
+    this.canopyTurnRate = lerp(this.canopyTurnRate, targetTurnRate, dt * turnFollow);
     this.canopyHeadingRad = wrapAngleRad(this.canopyHeadingRad - this.canopyTurnRate * dt);
-    const bankScale = isBrakedTurn ? 0.22 : frontTurn !== 0 ? 0.90 : rearTurn !== 0 ? 0.38 : 0.76;
-    const rollShape = frontTurn !== 0 || isBrakedTurn || rearTurn !== 0
+    let bankScale = isBrakedTurn ? 0.22 : rearTurn !== 0 ? 0.38 : lerp(0.76, 0.68, frontShare);
+    if (crossBlend > 0.02) bankScale = lerp(bankScale, 0.2, crossBlend);
+    const rollShape = isBrakedTurn || rearTurn !== 0
       ? turnInput
-      : Math.sign(rawToggleDiff) * Math.pow(absToggleDiff, 1.55);
+      : frontShare > 0.55
+        ? Math.sign(frontTurn || turnInput) * Math.pow(Math.min(1, frontMag), 1.1)
+        : Math.sign(rawToggleDiff) * Math.pow(absToggleDiff, 1.55);
     const turnMomentum = isBrakedTurn || rearTurn !== 0 ? 1.0 : clamp(Math.abs(this.canopyTurnRate) / 1.35, 0.35, 1.0);
     const targetRoll = clamp(-rollShape * bankScale * turnMomentum, -0.96, 0.96);
     const rollRate = Math.abs(targetRoll) < Math.abs(this.canopyRollRad) ? 1.8 : 1.05;
@@ -982,10 +1009,14 @@ export class BaseJumpSimulation {
     const surge = this.brakeSurgeLevel;
     const flareAuth = 1 - surge * 0.78;
 
+    // One buried front riser still dives (not only half of a two-riser pull). Cross-control cancels the dive.
+    const asymFrontDive = Math.abs(frontTurn) * 0.78 * clamp(this.frontRiserDeflection / 0.28, 0, 1);
+    const frontDive = Math.max(this.frontRiserDeflection, asymFrontDive) * frontAuthority;
+
     // Swoop / plane-out energy: after a front-riser dive (2-3s+), releasing risers with excess airspeed (>8.2 m/s)
     // pitches the canopy level and converts speed into flat ground-skimming lift ("подушка").
     const excessSpeed =
-      !isStalled && surge < 0.15 && turnDive < 0.15 && this.frontRiserDeflection < 0.25
+      !isStalled && surge < 0.15 && turnDive < 0.15 && crossBlend < 0.2 && frontDive < 0.25
         ? clamp((horizAir - 8.2) / 5.5, 0, 1.2)
         : 0;
 
@@ -997,7 +1028,7 @@ export class BaseJumpSimulation {
         symBrake * 0.36 * flareAuth +
         this.rearRiserDeflection * 0.22 +
         excessSpeed * 0.22 -
-        this.frontRiserDeflection * 0.46 -
+        frontDive * 0.46 -
         turnDive * 0.48 -
         surge * 0.34,
       -0.45,
@@ -1011,9 +1042,9 @@ export class BaseJumpSimulation {
       0.155 +
       inducedDrag +
       avgBrake * 0.48 * (1 - turnDive * 0.55) -
-      this.frontRiserDeflection * 0.08 -
+      frontDive * 0.08 -
       this.rearRiserDeflection * 0.04 +
-      turnDive * 0.06;
+      turnDive * 0.051;
     if (excessSpeed > 0) {
       cd *= 1 - excessSpeed * 0.32 * (1 - symBrake * 0.7);
     }
@@ -1023,6 +1054,13 @@ export class BaseJumpSimulation {
       const stallFactor = clamp((this.stallLevel - 0.25) / 0.75, 0, 1);
       cl *= lerp(1.0, 0.05, stallFactor);
       cd *= lerp(1.0, 0.18, stallFactor);
+    } else if (crossBlend > 0.04) {
+      // Twisted wing: lift collapses so it sinks, without a huge overall Cd that would parachute the descent.
+      cl *= 1 - crossBlend * (0.62 + this.crossSpinBuild * 0.28);
+      cd += crossBlend * 0.12;
+    } else if (turnDive > 0.22) {
+      // Long steep spirals were bleeding down to a low floor. ~15% more sustained speed.
+      cd *= 0.88;
     }
 
     // Dynamic pressure
@@ -1057,10 +1095,14 @@ export class BaseJumpSimulation {
     const liftMag = Math.min(rawLiftMag, JUMPER_MASS_KG * GRAVITY * maxSwoopMult);
 
     // Front-riser dive thrust, spiral dive speed buildup, brake-release surge, and ram-air recovery (only when brakes released)
-    const ramAirRecovery = !isStalled && symBrake < 0.25 && fwdAir < 3.0 ? (3.0 - fwdAir) * 0.45 : 0;
+    const ramAirRecovery =
+      !isStalled && crossBlend < 0.2 && symBrake < 0.25 && fwdAir < 3.0 ? (3.0 - fwdAir) * 0.45 : 0;
     const brakeBackDrive = symBrake > 0.35 ? -symBrake * 0.55 : -symBrake * 0.18;
+    // A single buried front riser should accelerate, not just yaw at trim speed.
+    const asymFrontDrive =
+      Math.abs(frontTurn) * frontAuthority * clamp(this.frontRiserDeflection / 0.3, 0, 1) * 0.65;
     const trimDrive =
-      (this.frontRiserDeflection * 1.15 + brakeBackDrive + turnDive * 1.15 + surge * 0.55 + ramAirRecovery) *
+      (frontDive * 1.15 + asymFrontDrive + brakeBackDrive + turnDive * 1.52 * frontAuthority + surge * 0.55 + ramAirRecovery) *
       (isStalled ? 0.02 : 1.0);
     const forwardThrust = scale(fwd, trimDrive * 340);
 
@@ -1069,7 +1111,12 @@ export class BaseJumpSimulation {
     const sideDamping = scale(right, -sideAirSpeed * 135);
 
     const liftForce = scale(bankedLiftDir, liftMag);
-    const netForce = add(add(dragForce, liftForce), add(forwardThrust, sideDamping));
+    // Cross-control kills sideways flight specifically. Vertical drag stays moderate so the spin can descend.
+    const crossHorizBrake =
+      crossBlend > 0.04 && horizAir > 0.4
+        ? scale(normalize(vec3(airVel.x, 0, airVel.z)), -crossBlend * q * 0.85)
+        : vec3(0, 0, 0);
+    const netForce = add(add(add(dragForce, liftForce), add(forwardThrust, sideDamping)), crossHorizBrake);
     const aeroAccel = scale(netForce, 1 / JUMPER_MASS_KG);
     const accel = add(aeroAccel, vec3(0, -GRAVITY, 0));
 
@@ -1078,6 +1125,10 @@ export class BaseJumpSimulation {
     this.currentCanopyAirspeed = totalAirspeed;
 
     this.velocity = add(this.velocity, scale(accel, dt));
+    // Cross-control sink deepens the longer the spin is held — a few seconds of it is not survivable.
+    if (crossBlend > 0.45) {
+      this.velocity.y -= (4.2 + this.crossSpinBuild * 8.5) * crossBlend * dt;
+    }
 
     // Hard ceiling against sky-rocketing: releasing front risers never climbs (>0);
     // full flare after fast dive allows at most a brief <=0.55 m/s pop-up (~0.5-0.7m total)
@@ -1102,14 +1153,14 @@ export class BaseJumpSimulation {
     this.prevBankMag = bankMag;
     const dCanopyRoll = (this.canopyRollRad - this.prevCanopyRoll) / dt;
     this.prevCanopyRoll = this.canopyRollRad;
-    const pitchDrive = horizAccel * 0.26 - (symBrake * 0.35 - this.frontRiserDeflection * 0.45) - Math.max(0, bankDrop) * 0.42 - surge * 1.35;
+    const pitchDrive = horizAccel * 0.26 - (symBrake * 0.35 - frontDive * 0.45) - Math.max(0, bankDrop) * 0.42 - surge * 1.35;
     const turnCentrifugal = this.canopyTurnRate * 1.05 - dCanopyRoll * 1.35;
     this.stepLinePendulum(dt, pitchDrive, turnCentrifugal, gustTorque);
 
     // Canopy and jumper share the exact same pendulum line frame so ALL lines stay straight & equal length!
     const targetPitch = isStalled
       ? 0.32
-      : -this.frontRiserDeflection * 0.36 - turnDive * 0.38 - surge * 0.48;
+      : -frontDive * 0.36 - turnDive * 0.38 - surge * 0.48;
     const totalPitch = clamp(targetPitch * 0.4 + this.swingPitchRad, -0.65, 0.65);
     const totalRoll = clamp(this.canopyRollRad + this.swingRollRad * 0.85, -1.02, 1.02);
     this.canopyPitchRad = lerp(this.canopyPitchRad, totalPitch, dt * 6);
