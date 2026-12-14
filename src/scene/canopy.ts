@@ -10,6 +10,40 @@ const ARCH_RADIUS = 8.1;
 const CHORD = 3.10;
 const CELL_HEIGHT = 0.67; // proportional thickness (~21.6% of chord)
 
+/** Lower-skin height in a cell's local space, including the pillow bulge. */
+function sampleLowerSkinY(chordZ: number, localX: number): number {
+  const halfC = CHORD * 0.5;
+  const h = CELL_HEIGHT;
+  const x0 = -halfC * 0.96;
+  const y0 = -h * 0.45;
+  const x1 = -halfC * 0.1;
+  const y1 = -h * 0.36;
+  const x2 = halfC;
+  const y2 = -0.006;
+  const a = x0 - 2 * x1 + x2;
+  const b = 2 * (x1 - x0);
+  const c = x0 - chordZ;
+  let t = 1;
+  const disc = b * b - 4 * a * c;
+  if (Math.abs(a) > 1e-6 && disc >= 0) {
+    const s = Math.sqrt(disc);
+    const t1 = (-b + s) / (2 * a);
+    const t2 = (-b - s) / (2 * a);
+    if (t1 >= 0 && t1 <= 1) t = t1;
+    else if (t2 >= 0 && t2 <= 1) t = t2;
+    else t = clamp(t1, 0, 1);
+  } else if (Math.abs(b) > 1e-6) {
+    t = clamp(-c / b, 0, 1);
+  }
+  const omt = 1 - t;
+  const y = omt * omt * y0 + 2 * omt * t * y1 + t * t * y2;
+  const spanNorm = clamp((localX / (CELL_WIDTH * 0.5) + 1) * 0.5, 0, 1);
+  const pillow = Math.sin(spanNorm * Math.PI);
+  const lobeFactor = 0.72 + pillow * 0.46;
+  const noseFactor = chordZ < -halfC * 0.5 ? 0.92 + pillow * 0.12 : 1;
+  return y * lobeFactor * noseFactor;
+}
+
 const SLIDER_WIDTH = 0.66;
 const SLIDER_DEPTH = 0.38;
 const GROMMET_X = 0.27;
@@ -564,12 +598,23 @@ export class CanopyVisual {
 
     // 4 main lines per riser -> straight A/C lines + straight B/D cascades ~1.5m below canopy
     const spanOffsets = [-3.0, -2.0, -1.0, -0.35, 0.35, 1.0, 2.0, 3.0];
-    const getCanopyAttach = (spanIdx: number, chordZ: number, tailDrop = 0) => {
-      const ang = spanIdx * (ARC_STEP / ARCH_RADIUS);
-      const lx = Math.sin(ang) * ARCH_RADIUS;
-      const ly = (Math.cos(ang) - 1) * ARCH_RADIUS - CELL_HEIGHT * 0.52 - tailDrop;
-      const pt = new THREE.Vector3(lx, ly, chordZ);
-      this.canopyGroup.localToWorld(pt);
+    const getCanopyAttach = (spanIdx: number, chordZ: number, tailDefl = 0) => {
+      // Sit on the pillowed lower skin of the arc-rotated cell. The old fixed
+      // drop was left over from the flat arch and hung below the thin trailing edge.
+      const cellIdx = clamp(Math.round(spanIdx), -3, 3);
+      const cell = this.cellMeshes[cellIdx + 3];
+      const localX = (spanIdx - cellIdx) * ARC_STEP;
+      let y = sampleLowerSkinY(chordZ, localX);
+      let z = chordZ;
+      if (tailDefl > 0.005 && z > 0.78) {
+        const r = z - 0.78;
+        const u = r / (CHORD * 0.5 - 0.78);
+        const theta = Math.pow(u, 1.45) * tailDefl * 1.05;
+        y -= r * Math.sin(theta) * 0.82;
+        z = 0.78 + r * Math.cos(theta);
+      }
+      const pt = new THREE.Vector3(localX, y, z);
+      cell.localToWorld(pt);
       return pt;
     };
 
@@ -657,7 +702,7 @@ export class CanopyVisual {
       addRedLine(rightHand, bundleTop);
     } else {
       const leftTailPts = [-3.0, -2.0, -1.0, -0.35].map((idx) =>
-        getCanopyAttach(idx, CHORD * 0.46, snapshot.leftToggleDeflection * 0.58)
+        getCanopyAttach(idx, CHORD * 0.5 - 0.012, snapshot.leftToggleDeflection)
       );
       const leftTailCenter = new THREE.Vector3()
         .add(leftTailPts[0])
@@ -681,7 +726,7 @@ export class CanopyVisual {
       }
 
       const rightTailPts = [0.35, 1.0, 2.0, 3.0].map((idx) =>
-        getCanopyAttach(idx, CHORD * 0.46, snapshot.rightToggleDeflection * 0.58)
+        getCanopyAttach(idx, CHORD * 0.5 - 0.012, snapshot.rightToggleDeflection)
       );
       const rightTailCenter = new THREE.Vector3()
         .add(rightTailPts[0])

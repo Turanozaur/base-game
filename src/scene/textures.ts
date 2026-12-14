@@ -63,30 +63,30 @@ export function createRustySteelTexture(): THREE.CanvasTexture {
   const pixels = ctx.getImageData(0, 0, size, size);
   const data = pixels.data;
   for (let i = 0; i < data.length; i += 4) {
-    const n = (Math.random() - 0.5) * 28;
+    const n = (Math.random() - 0.5) * 16;
     data[i] = Math.max(0, Math.min(255, data[i] + n));
     data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + n * 0.92));
     data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + n * 0.8));
   }
   ctx.putImageData(pixels, 0, 0);
 
-  // Vertical weather streaks and dull rust, kept brown rather than orange.
-  for (let i = 0; i < 520; i++) {
+  // Same dull vertical weather as the first rust pass, just fewer marks.
+  for (let i = 0; i < 320; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const w = 2 + Math.random() * 10;
-    const h = 10 + Math.random() * 36;
+    const w = 3 + Math.random() * 11;
+    const h = 14 + Math.random() * 40;
     const kind = i % 5;
     ctx.fillStyle =
       kind === 0
-        ? 'rgba(92, 62, 48, 0.45)'
+        ? 'rgba(92, 62, 48, 0.36)'
         : kind === 1
-          ? 'rgba(74, 52, 44, 0.4)'
+          ? 'rgba(74, 52, 44, 0.32)'
           : kind === 2
-            ? 'rgba(48, 46, 44, 0.35)'
+            ? 'rgba(48, 46, 44, 0.28)'
             : kind === 3
-              ? 'rgba(118, 112, 104, 0.28)'
-              : 'rgba(86, 58, 46, 0.22)';
+              ? 'rgba(118, 112, 104, 0.2)'
+              : 'rgba(86, 58, 46, 0.18)';
     ctx.fillRect(x, y, w, h);
   }
 
