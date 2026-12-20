@@ -532,3 +532,94 @@ input[type='range'] {
   align-items: center;
   justify-content: center;
 }
+
+.version-notice {
+  width: min(438px, 94vw);
+  max-width: 94vw;
+  max-height: 94dvh;
+  overflow: auto;
+  padding: clamp(18px, 5vw, 30px);
+  background: #13161b;
+  color: #f3f1ea;
+  border: 1px solid #ffffff29;
+  border-radius: 16px;
+  box-shadow: 0 16px 40px #0005;
+}
+
+.version-notice::backdrop {
+  background: radial-gradient(ellipse at top, #434b54, #171b20 80%);
+}
+
+.version-notice, .version-notice * { touch-action: pan-y; }
+.version-notice :is(header, b, div, button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.version-notice header { justify-content: space-between; gap: 8px; }
+.version-notice b {
+  gap: 9px;
+  font: 700 12px Arial, sans-serif;
+  letter-spacing: 1.2px;
+  color: #f2c811;
+}
+.version-notice header div {
+  background: #080a0e;
+  border-radius: 9px;
+  padding: 3px;
+}
+.version-notice :is(button, a) {
+  cursor: pointer;
+  color: inherit;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.version-notice header button {
+  font: bold 12px Arial, sans-serif;
+  color: #aaafb8;
+  width: 40px;
+  height: 28px;
+  border-radius: 6px;
+}
+.version-notice button[aria-pressed=true], .version-notice a {
+  background: #f2c811;
+  color: #111;
+  font-weight: 700;
+  gap: 10px;
+}
+.version-notice h1 {
+  font-size: clamp(23px, 6vw, 29px);
+  letter-spacing: -.7px;
+  margin: 28px 0 12px;
+  line-height: 1.15;
+}
+.version-notice p {
+  color: #c2c6cf;
+  line-height: 1.48;
+  margin: 0 0 26px;
+  min-height: 4.44em;
+}
+.version-notice > :is(a, button) {
+  width: 100%;
+  min-height: 47px;
+  padding: 10px;
+}
+.version-notice > button {
+  margin-top: 10px;
+  border: 1px solid #ffffff35;
+}
+.version-notice :is(button, a):hover { filter: brightness(1.1); }
+.version-notice :focus-visible { outline: 2px solid white; outline-offset: 2px; }
+
+@media (max-height: 440px) {
+  .version-notice { padding: 12px 18px; }
+  .version-notice h1 { margin: 8px 0; font-size: 22px; }
+  .version-notice p { margin-bottom: 12px; min-height: 0; font-size: 14px; }
+  .version-notice > :is(a, button) { min-height: 38px; padding: 7px; }
+}

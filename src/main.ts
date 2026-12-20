@@ -1,3 +1,4 @@
+import { showVersionNotice } from './ui/versionNotice';
 import './ui/styles.css';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { SoundEngine } from './audio';
@@ -8,6 +9,7 @@ import { initAnalytics } from './analytics';
 
 async function bootstrap() {
   initAnalytics();
+  await showVersionNotice();
   // Initialize Rapier WASM (used for terrain/tower colliders and ragdoll expansion)
   await RAPIER.init();
 
